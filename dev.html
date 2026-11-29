@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&display=swap">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/sun-typeface/SUIT@2/fonts/variable/woff2/SUIT-Variable.css">
-  <link rel="stylesheet" href="css/style.css?v=13">
+  <link rel="stylesheet" href="css/style.css?v=14">
 </head>
 <body class="admin dev-page">
   <header class="topbar">
@@ -29,6 +29,7 @@
   <div id="app" class="hidden">
     <nav class="tabs" id="nav">
       <button class="tab active" data-tab="logs">로그인 기록</button>
+      <button class="tab" data-tab="comments">댓글 <span id="cmtNew" class="count hidden"></span></button>
       <button class="tab" data-tab="users">사용자·권한</button>
       <button class="tab" data-tab="orders">주문</button>
       <button class="tab" data-tab="walkup">현장 주문</button>
@@ -64,6 +65,20 @@
           <tbody id="logRows"></tbody>
         </table></div>
         <p class="muted" id="logCount"></p>
+      </section>
+
+      <section id="tab-comments" class="hidden">
+        <p class="muted">벌티 웹사이트(about) 사진에 달린 댓글이에요. 로그인 없이 달 수 있어서 이름은 쓴 사람이 직접 적은 거예요. 빈칸이면 익명이에요.</p>
+        <div class="toolbar row-wrap">
+          <input type="search" id="cmtSearch" placeholder="이름, 내용 검색">
+          <select id="cmtPage"><option value="">모든 페이지</option></select>
+          <label class="check"><input type="checkbox" id="cmtNotify" checked> 새 댓글 알림 (소리 + 알림)</label>
+        </div>
+        <div class="table-wrap"><table class="table">
+          <thead><tr><th>시간</th><th>페이지</th><th>사진</th><th>이름</th><th>내용</th><th></th></tr></thead>
+          <tbody id="cmtRows"></tbody>
+        </table></div>
+        <p class="muted" id="cmtCount"></p>
       </section>
 
       <section id="tab-users" class="hidden">
