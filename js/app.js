@@ -1,7 +1,7 @@
 // 소비자용 화면
 import { SHOP } from './config.js';
 import { menuImage } from './menu-images.js';
-import { store, DEMO, PREVIEW, setPage, validEmail, inAppBrowser } from './store.js';
+import { store, DEMO, PREVIEW, setPage, validEmail, inAppBrowser, isSchoolEmail } from './store.js';
 import {
   $, $$, won, esc, timeText, badge, toast, errText, askNotify, notify,
   openModal, closeModal, registerSW, forgotHelp, STATUS, STATUS_FLOW, STATUS_MESSAGE, PAYMENT, CATEGORY,
@@ -45,6 +45,7 @@ function renderBanners() {
   if (inApp && !state.user && !PREVIEW) out.push(`<div class="banner warn">${inApp} 안에서 열었어요. 구글 로그인은 여기서 안 되니, 오른쪽 위 메뉴에서 "다른 브라우저로 열기"를 눌러 크롬이나 사파리로 열어 주세요. 이메일 로그인은 여기서도 돼요.</div>`);
   if (PREVIEW) out.push(`<div class="banner warn">미리보기 모드예요. 로그인 없이 주문해 볼 수 있고, 주문은 이 브라우저에만 저장돼요.</div>`);
   else if (DEMO) out.push(`<div class="banner warn">데모 모드예요. 주문은 이 브라우저에만 저장돼요. 펀드 화면(fund.html)을 다른 탭에 열어 두면 주문이 바로 보여요.</div>`);
+  if (state.user && !isSchoolEmail(state.user.email)) out.push(`<div class="banner warn">${esc(state.user.email || '')} 계정으로 로그인돼 있어요. 주문은 학교 계정(@his.sc.kr)으로만 할 수 있어요.</div>`);
   if (!isOpen()) out.push(`<div class="banner danger">지금은 주문을 받지 않아요.</div>`);
   if (state.settings.notice) out.push(`<div class="banner">${esc(state.settings.notice)}</div>`);
   // 메일로 가입했는데 아직 인증 안 한 사람
@@ -277,6 +278,7 @@ $('#checkoutBtn').addEventListener('click', () => {
 function openCheckout() {
   const items = cartItems();
   if (!items.length) return;
+  if (!isSchoolEmail(state.user.email)) return toast('주문은 학교 계정(@his.sc.kr)으로만 할 수 있어요. 로그아웃하고 학교 계정으로 다시 로그인해 주세요.', 'error');
   const p = state.profile || {};
   const m = openModal(`
     <h2>주문서</h2>

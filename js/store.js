@@ -8,13 +8,17 @@ export const DEMO = !firebaseConfig || PREVIEW;
 const DEMO_DEV_EMAIL = 'demo.dev@example.com';
 const DEV_LIST = DEVELOPER_EMAILS.map(e => e.trim().toLowerCase()).concat(DEMO ? [DEMO_DEV_EMAIL] : []);
 
-// 학교 계정(@his.sc.kr)만 가입·로그인할 수 있다. 개발자 계정은 예외. 미리보기(데모)에서는 검사하지 않는다.
+// 학교 계정(@his.sc.kr)만 가입·로그인할 수 있다. 미리보기(데모)에서는 검사하지 않는다.
+// 개발자 계정은 담당자·개발자 페이지에서만 예외다. 펀드 주문 페이지(order)는 개발자도 학교 계정으로만 로그인한다.
 export const SCHOOL_DOMAIN = 'his.sc.kr';
 export const NOT_SCHOOL = `학교 계정(@${SCHOOL_DOMAIN})으로만 가입하고 로그인할 수 있어요. 개인 메일은 다른 사람 이름으로 주문하는 걸 막을 수 없어서 막아 두었어요.`;
-export function allowedEmail(e) {
+export function isSchoolEmail(e) {
   if (DEMO) return true;
-  e = String(e || '').trim().toLowerCase();
-  return e.endsWith('@' + SCHOOL_DOMAIN) || DEV_LIST.includes(e);
+  return String(e || '').trim().toLowerCase().endsWith('@' + SCHOOL_DOMAIN);
+}
+export function allowedEmail(e) {
+  if (isSchoolEmail(e)) return true;
+  return pageName !== 'order' && DEV_LIST.includes(String(e || '').trim().toLowerCase());
 }
 
 export const isDeveloper = u => !!(u && u.email && DEV_LIST.includes(u.email.toLowerCase()));
@@ -284,7 +288,10 @@ async function makeFirebaseStore() {
   let popupLogin = false;
   A.onAuthStateChanged(auth, async u => {
     // 학교 계정이 아니면 바로 로그아웃시킨다 (팝업 로그인은 signInGoogle이 직접 알려 준다)
-    if (u && !allowedEmail(u.email)) {
+    // 단, 다른 페이지(개발자 페이지 등)에서 이미 로그인한 개발자를 주문 페이지가 로그아웃시키지는 않는다.
+    // 그 경우 주문 페이지에서는 주문만 막는다 (app.js). 주문 페이지에서 새로 로그인한 거면 로그아웃시킨다.
+    const devHere = u && DEV_LIST.includes(String(u.email || '').toLowerCase()) && !pending;
+    if (u && !allowedEmail(u.email) && !devHere) {
       pending = null;
       await A.signOut(auth);
       if (!popupLogin) alert(NOT_SCHOOL);
@@ -318,7 +325,8 @@ async function makeFirebaseStore() {
         throw err;
       }
       const p = new A.GoogleAuthProvider();
-      p.setCustomParameters({ prompt: 'select_account' });
+      // 주문 페이지에서는 구글 계정 고르는 창에 학교 계정만 보이게 한다
+      p.setCustomParameters(pageName === 'order' ? { prompt: 'select_account', hd: SCHOOL_DOMAIN } : { prompt: 'select_account' });
       popupLogin = true;
       try {
         const user = (await A.signInWithPopup(auth, p)).user;
