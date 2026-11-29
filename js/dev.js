@@ -83,7 +83,7 @@ function commentLink(page) {
 function commentPhoto(photoId) {
   const file = String(photoId || '').split('/').slice(1).join('/');
   if (!file) return '';
-  const url = /^(https?:)?\/\//.test(file) || file.startsWith('/') ? file : `about/img/${file}`;
+  const url = /^(https?:)?\/\//.test(file) || file.startsWith('/') ? file : file.startsWith('../') ? `about/${file}` : `about/img/${file}`;
   return `<a href="${esc(url)}" target="_blank" rel="noopener"><img class="cmt-thumb" src="${esc(url)}" alt="" loading="lazy"></a>`;
 }
 function renderCommentBadge() {
