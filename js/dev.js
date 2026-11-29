@@ -2,7 +2,7 @@
 // 들어올 수 있는 사람: config.js의 DEVELOPER_EMAILS에 있는 계정만
 import { DEVELOPER_EMAILS, firebaseConfig } from './config.js';
 import { store, DEMO, PREVIEW, setPage, isDeveloper, validEmail } from './store.js';
-import { $, esc, timeText, toast, errText } from './ui.js';
+import { $, esc, timeText, toast, errText, beep, notify, askNotify } from './ui.js';
 import {
   loginGate, deniedGate, mountOrders, mountMenu, mountSettings, mountAccounting, mountWalkup, renderStats, tabs, downloadCsv, download, today,
 } from './panels.js';
@@ -14,21 +14,24 @@ const METHOD = { google: '구글', email: '이메일', demo: '데모' };
 const PAGE = { order: '학생 주문', fund: '펀드', dev: '개발자' };
 const ROLE = { '': '일반', fund: '펀드 담당' };
 
-const st = { logs: [], users: [], staff: [], ordersPanel: null };
+const st = { logs: [], users: [], staff: [], comments: [], seenComments: null, newComments: 0, ordersPanel: null };
 let mounted = [];
 
 if (DEMO) $('#banners').innerHTML = `<div class="banner warn">${PREVIEW ? '미리보기 모드예요. 로그인 없이 열리고, 기록은 이 브라우저 안에만 남아요.' : '데모 모드예요. 기록은 이 브라우저 안에만 남아요.'}</div>`;
 
 tabs($('#nav'), {
-  logs: $('#tab-logs'), users: $('#tab-users'), orders: $('#tab-orders'), walkup: $('#tab-walkup'), menu: $('#tab-menu'),
+  logs: $('#tab-logs'), comments: $('#tab-comments'), users: $('#tab-users'), orders: $('#tab-orders'), walkup: $('#tab-walkup'), menu: $('#tab-menu'),
   accounting: $('#tab-accounting'), stats: $('#tab-stats'), settings: $('#tab-settings'), system: $('#tab-system'),
-}, name => { if (name === 'stats' && st.ordersPanel) renderStats($('#tab-stats'), st.ordersPanel.orders); });
+}, name => {
+  if (name === 'stats' && st.ordersPanel) renderStats($('#tab-stats'), st.ordersPanel.orders);
+  if (name === 'comments') { st.newComments = 0; renderCommentBadge(); }
+});
 
 $('#outBtn').onclick = () => store.signOut().then(() => toast('로그아웃했어요.'));
 
 store.onAuth(u => {
   mounted.forEach(m => m.unsub && m.unsub());
-  mounted = []; st.ordersPanel = null;
+  mounted = []; st.ordersPanel = null; st.seenComments = null; st.newComments = 0;
   $('#outBtn').classList.toggle('hidden', !u || PREVIEW);
   $('#app').classList.add('hidden');
   $('#gate').classList.remove('hidden');
@@ -60,7 +63,78 @@ store.onAuth(u => {
     { unsub: store.watchLoginLogs(l => { st.logs = l; renderLogs(); }, e => toast('기록을 불러오지 못했어요: ' + errText(e), 'error')) },
     { unsub: store.watchUsers(l => { st.users = l; renderUsers(); }) },
     { unsub: store.watchStaff(l => { st.staff = l; renderStaff(); renderUsers(); }) },
+    { unsub: store.watchComments(onComments, e => toast('댓글을 불러오지 못했어요: ' + errText(e), 'error')) },
   );
+  askNotify();
+});
+
+/* ---------- 댓글 (벌티 웹사이트 사진 댓글) ---------- */
+
+function commentPage(page) {
+  if (page === 'daily') return '매일 사진';
+  const g = String(page || '').match(/^grade-(\d+)$/);
+  return g ? `${g[1]}학년` : (page || '');
+}
+function commentLink(page) {
+  if (page === 'daily') return 'about/daily.html';
+  const g = String(page || '').match(/^grade-(\d+)$/);
+  return g ? `about/${g[1]}.html` : 'about/';
+}
+function commentPhoto(photoId) {
+  const file = String(photoId || '').split('/').slice(1).join('/');
+  if (!file) return '';
+  const url = /^(https?:)?\/\//.test(file) || file.startsWith('/') ? file : `about/img/${file}`;
+  return `<a href="${esc(url)}" target="_blank" rel="noopener"><img class="cmt-thumb" src="${esc(url)}" alt="" loading="lazy"></a>`;
+}
+function renderCommentBadge() {
+  const b = $('#cmtNew');
+  b.textContent = st.newComments;
+  b.classList.toggle('hidden', !st.newComments);
+}
+function onComments(list) {
+  st.comments = list;
+  const ids = new Set(list.map(c => c.id));
+  if (st.seenComments) {
+    const added = list.filter(c => !st.seenComments.has(c.id));
+    if (added.length) {
+      if ($('#tab-comments').classList.contains('hidden')) st.newComments += added.length;
+      const first = added[0];
+      const line = `${first.name || '익명'} (${commentPage(first.page)}): ${String(first.text || '').slice(0, 60)}`;
+      toast(added.length > 1 ? `새 댓글 ${added.length}개. ${line}` : `새 댓글. ${line}`);
+      if ($('#cmtNotify').checked) { beep(); notify('벌티 웹사이트 새 댓글', line); }
+    }
+  }
+  st.seenComments = ids;
+  renderCommentBadge();
+  const pages = [...new Set(list.map(c => c.page).filter(Boolean))].sort();
+  const sel = $('#cmtPage'); const cur = sel.value;
+  sel.innerHTML = '<option value="">모든 페이지</option>' + pages.map(p => `<option value="${esc(p)}">${esc(commentPage(p))}</option>`).join('');
+  sel.value = pages.includes(cur) ? cur : '';
+  renderComments();
+}
+function renderComments() {
+  const q = $('#cmtSearch').value.trim().toLowerCase();
+  const p = $('#cmtPage').value;
+  const list = st.comments.filter(c => (!p || c.page === p) && (!q || [c.name, c.text].join(' ').toLowerCase().includes(q)));
+  $('#cmtRows').innerHTML = list.length ? list.map(c => `
+    <tr>
+      <td class="nowrap">${esc(timeText(c.createdAt))}</td>
+      <td class="nowrap"><a href="${esc(commentLink(c.page))}" target="_blank" rel="noopener">${esc(commentPage(c.page))}</a></td>
+      <td>${commentPhoto(c.photoId)}</td>
+      <td class="nowrap">${c.name ? esc(c.name) : '<span class="muted">익명</span>'}</td>
+      <td class="cmt-text">${esc(c.text || '')}</td>
+      <td><button class="btn ghost small danger" data-del-comment="${esc(c.id)}">삭제</button></td>
+    </tr>`).join('') : '<tr><td colspan="6" class="muted">댓글이 없어요.</td></tr>';
+  $('#cmtCount').textContent = `전체 ${st.comments.length}개${list.length !== st.comments.length ? `, 보이는 것 ${list.length}개` : ''}`;
+}
+$('#cmtSearch').addEventListener('input', renderComments);
+$('#cmtPage').addEventListener('change', renderComments);
+$('#cmtRows').addEventListener('click', async e => {
+  const id = e.target.closest('[data-del-comment]')?.dataset.delComment;
+  if (!id) return;
+  const c = st.comments.find(x => x.id === id);
+  if (!confirm(`이 댓글을 지울까요? 되돌릴 수 없어요.\n\n${c ? `${c.name || '익명'}: ${c.text}` : ''}`)) return;
+  try { await store.deleteComment(id); toast('댓글을 지웠어요.'); } catch (err) { toast(errText(err), 'error'); }
 });
 
 /* ---------- 로그인 기록 ---------- */

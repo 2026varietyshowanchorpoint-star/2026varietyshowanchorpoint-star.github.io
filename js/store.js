@@ -193,6 +193,9 @@ function makeDemoStore() {
     },
     async getRole(uid) { return (db.users[uid] && db.users[uid].role) || ''; },
     watchUsers(cb) { return watch(() => Object.values(db.users).sort((a, b) => (b.lastLoginAt || 0) - (a.lastLoginAt || 0)), cb); },
+    // 벌티 웹사이트 사진 댓글 (데모에서는 이 브라우저에만)
+    watchComments(cb) { return watch(() => Object.values(db.comments || {}).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)), cb); },
+    async deleteComment(id) { if (db.comments) delete db.comments[id]; save(); },
     async setRole(uid, role) { if (role) db.users[uid].role = role; else delete db.users[uid].role; save(); },
     // 펀드 담당자 이메일 목록 (로그인하기 전에 미리 등록)
     watchStaff(cb) { return watch(() => (db.staff || []).slice(), cb); },
@@ -388,6 +391,9 @@ async function makeFirebaseStore() {
       return (s.exists() && s.data().role) || '';
     },
     watchUsers(cb) { return listOf(F.query(F.collection(fs, 'users'), F.limit(1000)), l => cb(l.sort((a, b) => (b.lastLoginAt || 0) - (a.lastLoginAt || 0)))); },
+    // 벌티 웹사이트(about) 사진 댓글. 최신순. 지우기는 규칙상 펀드 담당·개발자만
+    watchComments(cb, onErr) { return listOf(F.query(F.collection(fs, 'photo_comments'), F.orderBy('createdAt', 'desc'), F.limit(500)), cb, onErr); },
+    async deleteComment(id) { await F.deleteDoc(F.doc(fs, 'photo_comments', id)); },
     async setRole(uid, role) { await F.updateDoc(F.doc(fs, 'users', uid), { role: role ? role : F.deleteField() }); },
     watchStaff(cb) {
       return F.onSnapshot(F.doc(fs, 'meta', 'staff'), s => cb((s.exists() && s.data().emails) || []), e => { console.error(e); cb([]); });
