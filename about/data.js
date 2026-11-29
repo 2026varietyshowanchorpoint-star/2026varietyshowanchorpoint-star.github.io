@@ -137,13 +137,67 @@ function emptyGrade() {
   };
 }
 
+// 학년 연습 사진은 images/학년사진/<학년>/ 폴더에 올린다.
+// 파일 이름 규칙: <학년>_사진_<번호>.jpg 또는 .png  (예: 7_사진_1.jpg)
+// 사진을 올린 뒤, 아래 G(학년, '') 의 따옴표 안에 파일 이름을 그대로 적으면 된다. 확장자(.jpg/.png)까지 똑같이.
+// 따옴표가 비어 있으면 페이지에 점선 '사진 넣을 자리'가 나온다. 칸을 더 늘리려면 줄을 복사해서 번호만 바꾸면 된다.
+const G = (grade, file) => (String(file || '').trim() ? `../images/학년사진/${grade}/${String(file).trim()}` : '');
+
 export const GRADES = {
-  7: emptyGrade(),
-  8: emptyGrade(),
-  9: emptyGrade(),
-  10: emptyGrade(),
-  11: emptyGrade(),
-  12: emptyGrade(),
+  7: {
+    ...emptyGrade(),
+    photos: [
+      { photo: G(7, ''), caption: '' }, // 7_사진_1.jpg 또는 .png
+      { photo: G(7, ''), caption: '' }, // 7_사진_2.jpg 또는 .png
+      { photo: G(7, ''), caption: '' }, // 7_사진_3.jpg 또는 .png
+      { photo: G(7, ''), caption: '' }, // 7_사진_4.jpg 또는 .png
+    ],
+  },
+  8: {
+    ...emptyGrade(),
+    photos: [
+      { photo: G(8, ''), caption: '' }, // 8_사진_1.jpg 또는 .png
+      { photo: G(8, ''), caption: '' }, // 8_사진_2.jpg 또는 .png
+      { photo: G(8, ''), caption: '' }, // 8_사진_3.jpg 또는 .png
+      { photo: G(8, ''), caption: '' }, // 8_사진_4.jpg 또는 .png
+    ],
+  },
+  9: {
+    ...emptyGrade(),
+    photos: [
+      { photo: G(9, ''), caption: '' }, // 9_사진_1.jpg 또는 .png
+      { photo: G(9, ''), caption: '' }, // 9_사진_2.jpg 또는 .png
+      { photo: G(9, ''), caption: '' }, // 9_사진_3.jpg 또는 .png
+      { photo: G(9, ''), caption: '' }, // 9_사진_4.jpg 또는 .png
+    ],
+  },
+  10: {
+    ...emptyGrade(),
+    photos: [
+      { photo: G(10, '스크린샷 2026-11-29 212448.png'), caption: '예시 사진' }, // 예시. 나중에 10_사진_1 로 바꾸기
+      { photo: G(10, ''), caption: '' }, // 10_사진_2.jpg 또는 .png
+      { photo: G(10, ''), caption: '' }, // 10_사진_3.jpg 또는 .png
+      { photo: G(10, ''), caption: '' }, // 10_사진_4.jpg 또는 .png
+    ],
+  },
+  11: {
+    ...emptyGrade(),
+    photos: [
+      { photo: G(11, ''), caption: '' }, // 11_사진_1.jpg 또는 .png
+      { photo: G(11, ''), caption: '' }, // 11_사진_2.jpg 또는 .png
+      { photo: G(11, ''), caption: '' }, // 11_사진_3.jpg 또는 .png
+      { photo: G(11, ''), caption: '' }, // 11_사진_4.jpg 또는 .png
+    ],
+  },
+  12: {
+    ...emptyGrade(),
+    photos: [
+      { photo: G(12, ''), caption: '' }, // 12_사진_1.jpg 또는 .png
+      { photo: G(12, ''), caption: '' }, // 12_사진_2.jpg 또는 .png
+      { photo: G(12, ''), caption: '' }, // 12_사진_3.jpg 또는 .png
+      { photo: G(12, ''), caption: '' }, // 12_사진_4.jpg 또는 .png
+    ],
+  },
 };
 
 // 매일 사진 (daily.html). 벌티가 시작하면 하루에 한 덩어리씩 추가한다.

@@ -1,4 +1,4 @@
-import { SHOW, VERSE, GREETING, HISTORY_INTRO, HISTORY, TEAMS, GRADES, DAILY } from './data.js?v=8';
+import { SHOW, VERSE, GREETING, HISTORY_INTRO, HISTORY, TEAMS, GRADES, DAILY } from './data.js?v=9';
 import { COMMENTS_ON, watchPage, addComment } from './comments.js?v=7';
 
 const GRADE_LIST = [7, 8, 9, 10, 11, 12];
