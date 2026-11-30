@@ -1,4 +1,4 @@
-import { SHOW, VERSE, GREETING, HISTORY_INTRO, HISTORY, TEAMS, GRADES } from './data.js?v=10';
+import { SHOW, VERSE, GREETING, HISTORY_INTRO, HISTORY, TEAMS, GRADES } from './data.js?v=11';
 import {
   COMMENTS_ON, watchPage, addComment,
   DAILY_ON, watchUser, signInSchool, signOutSchool, watchDaily, addDailyPost, deleteMyPost,
@@ -175,7 +175,7 @@ function renderHome() {
 
   <section id="grades">
     ${sectionTitle('학년별 무대')}
-    <p class="section-hint">학년을 누르면 주제와 리더들의 말, 연습 사진을 볼 수 있어요</p>
+    <p class="section-hint">학년을 누르면 무대 소개와 등장인물, 연습 사진을 볼 수 있어요</p>
     <div class="grade-grid">${grades}</div>
   </section>
 
@@ -184,59 +184,158 @@ function renderHome() {
 }
 
 // ---------- 학년 페이지 ----------
+// 순서: 학년 주제·대표 사진 > 무대 소개 > 등장인물 > 학년 역할 > 학년 리더 > 사진
+// 그 학년 학부모가 보러 오는 페이지라서 그 학년 학생들이 먼저 나오고, 학년 리더(윗학년)는 뒤에 나온다.
+
+// 학년 리더 명단: data.js의 leaders.people, 없으면 팀 소개의 학년 리더 이름
+function leaderPeople(g, d) {
+  const list = (d.leaders?.people || []).filter(p => has(p.name));
+  if (list.length) return list;
+  return String(gradeLeaders(g) || '').split(',').map(n => n.trim()).filter(Boolean)
+    .map(name => ({ name, nick: '', photo: '', text: '' }));
+}
+
+let popItems = {};
+
+function popHtml() {
+  return `
+<div id="pop" class="pop" role="dialog" aria-modal="true" aria-label="자세히 보기">
+  <div class="pop-box">
+    <button class="pop-close" type="button" aria-label="닫기">&times;</button>
+    <div class="pop-body"></div>
+  </div>
+</div>`;
+}
+
+function openPop(key) {
+  const it = popItems[key];
+  const pop = document.getElementById('pop');
+  if (!it || !pop) return;
+  const face = has(it.photo) ? `<img class="pop-face" src="${esc(src(it.photo))}" alt="${esc(it.title)}">` : '';
+  pop.querySelector('.pop-body').innerHTML = `
+    ${face}
+    <div class="pop-head">
+      <h4 class="pop-title">${esc(it.title)}</h4>
+      ${has(it.sub) ? `<p class="pop-sub">${esc(it.sub)}</p>` : ''}
+    </div>
+    ${has(it.text) ? `<div class="pop-quote">${lines(it.text)}</div>` : `<div class="pop-quote blank">${esc(it.hint)}</div>`}`;
+  pop.classList.add('open');
+  document.body.classList.add('no-scroll');
+}
+function closePop() {
+  const pop = document.getElementById('pop');
+  if (!pop || !pop.classList.contains('open')) return;
+  pop.classList.remove('open');
+  document.body.classList.remove('no-scroll');
+}
+
 function renderGrade(g) {
   const d = GRADES[g] || {};
   const idx = GRADE_LIST.indexOf(g);
   const prev = GRADE_LIST[idx - 1], next = GRADE_LIST[idx + 1];
-  const leaders = gradeLeaders(g);
+  popItems = {};
+
+  // 등장인물
+  const chars = (d.characters?.length ? d.characters : [{}]).map((c, i) => {
+    const key = `char-${i}`;
+    popItems[key] = { title: has(c.role) ? c.role : '배역', sub: has(c.name) ? `맡은 학생: ${c.name}` : '', photo: c.photo, text: c.desc, hint: '인물 소개나 대사가 들어갈 자리' };
+    return `
+    <button class="char-card" type="button" data-pop="${key}">
+      ${photo(c.photo, '배역 사진 넣을 자리', 'r23', false)}
+      <span class="char-role">${inline(c.role, '배역')}</span>
+      <span class="char-name">${inline(c.name, '이름')}</span>
+    </button>`;
+  }).join('');
+
+  // 학년 학생별 역할 (뮤지컬 파트 구분처럼)
+  const parts = (d.parts?.length ? d.parts : [{}]).map(p => `
+    <article class="team-card">
+      ${text(p.name, '역할 이름 (예: 연기, 댄스, 소품)', 'div', 'role')}
+      ${has(p.what) ? `<p class="team-what">${esc(p.what)}</p>` : ''}
+      <div class="team-people"><div class="team-row"><div>${has(p.members) ? names(p.members) : '<span class="blank-inline">학생 이름</span>'}</div></div></div>
+    </article>`).join('');
+
+  // 학년 리더: 단체 사진 + 이름/닉네임 카드, 누르면 얼굴 사진과 한마디
+  const people = leaderPeople(g, d);
+  const chips = people.map((p, i) => {
+    const key = `leader-${i}`;
+    popItems[key] = { title: p.name, sub: has(p.nick) ? p.nick : '', photo: p.photo, text: p.text, hint: '한마디가 들어갈 자리' };
+    return `
+    <button class="leader-chip" type="button" data-pop="${key}">
+      <b>${esc(p.name)}</b>
+      <span>${has(p.nick) ? esc(p.nick) : '닉네임'}</span>
+    </button>`;
+  }).join('') || '<span class="blank-inline">학년 리더 명단 빈칸</span>';
 
   const photos = (d.photos?.length ? d.photos : [{}])
     .map(p => `<div class="photo-scene">${photoCard(`grade-${g}`, p)}</div>`).join('');
 
   document.body.innerHTML = `
-  ${header(g)}
+${header(g)}
 
-  <section id="home" class="hero grade-hero">
-    <p class="hero-kicker">${esc(SHOW.title)}</p>
-    <h1 class="grade-title"><span>${g}</span>학년</h1>
-    ${text(d.theme, '학년 주제', 'p', 'hero-sub')}
-    <div class="grade-cover">${photo(d.cover, `${g}학년 대표 사진 넣을 자리`, 'cover')}</div>
-  </section>
+<section id="home" class="hero grade-hero">
+  <p class="hero-kicker">${esc(SHOW.title)}</p>
+  <h1 class="grade-title"><span>${g}</span>학년</h1>
+  ${text(d.theme, '학년 주제', 'p', 'hero-sub')}
+  <div class="grade-cover">${photo(d.cover, `${g}학년 대표 사진 넣을 자리`, 'cover')}</div>
+</section>
 
-  <section id="story" class="alt">
-    ${sectionTitle('무대 소개')}
-    <div class="history-body">
-      ${text(d.story, '이 학년 무대가 어떤 내용인지 들어갈 자리', 'p', 'story')}
-    </div>
-  </section>
+<section id="story" class="alt">
+  ${sectionTitle('무대 소개')}
+  <div class="history-body">
+    ${text(d.story, '이 학년 무대의 대략적인 줄거리(시놉시스)가 들어갈 자리', 'p', 'story')}
+  </div>
+</section>
 
-  <section id="leaders">
-    ${sectionTitle('학년 리더')}
-    <div class="leader-names">${leaders ? names(leaders) : '<span class="blank-inline">학년 리더 명단 빈칸</span>'}</div>
-    <div class="speech-row">
-      ${speechCard({ tag: '학년 리더의 말', name: d.leader?.name, photoFile: d.leader?.photo, body: d.leader?.text, hint: '학년 리더의 말이 들어갈 자리' })}
-      ${speechCard({ tag: '대표 학생의 말', name: d.student?.name, photoFile: d.student?.photo, body: d.student?.text, hint: '대표 학생의 말이 들어갈 자리' })}
-    </div>
-  </section>
+<section id="characters">
+  ${sectionTitle('등장인물')}
+  <p class="section-hint">인물을 누르면 소개를 볼 수 있어요</p>
+  <div class="char-grid">${chars}</div>
+</section>
 
-  <section id="photos" class="alt">
-    ${sectionTitle('사진')}
-    <p class="section-hint">사진을 누르면 크게 보고 댓글을 남길 수 있어요</p>
-    <div class="photo-pano">
-      <div class="panorama-wrap"><div class="panorama-track">${photos}</div></div>
-      <button class="pano-nav prev" type="button" aria-label="이전 사진">&#8249;</button>
-      <button class="pano-nav next" type="button" aria-label="다음 사진">&#8250;</button>
-    </div>
-  </section>
+<section id="parts" class="alt">
+  ${sectionTitle(`${g}학년 역할`)}
+  <p class="section-hint">${g}학년 학생들이 맡은 역할이에요</p>
+  <div class="team-grid">${parts}</div>
+</section>
 
-  <nav class="pager">
-    ${prev ? `<a href="${prev}.html">&#8249; ${prev}학년</a>` : '<a href="./">&#8249; 처음으로</a>'}
-    ${next ? `<a href="${next}.html">${next}학년 &#8250;</a>` : '<a href="./">처음으로 &#8250;</a>'}
-  </nav>
+<section id="leaders">
+  ${sectionTitle('학년 리더')}
+  <p class="section-hint">이름을 누르면 한마디를 볼 수 있어요</p>
+  <article class="group-card">
+    ${photo(d.leaders?.photo, `${g}학년 리더 단체 사진 넣을 자리`, 'group')}
+    <div class="group-title">${g}학년 리더</div>
+  </article>
+  <div class="leader-chips">${chips}</div>
+</section>
 
-  ${footer()}`;
+<section id="photos" class="alt">
+  ${sectionTitle('사진')}
+  <p class="section-hint">사진을 누르면 크게 보고 댓글을 남길 수 있어요</p>
+  <div class="photo-pano">
+    <div class="panorama-wrap"><div class="panorama-track">${photos}</div></div>
+    <button class="pano-nav prev" type="button" aria-label="이전 사진">&#8249;</button>
+    <button class="pano-nav next" type="button" aria-label="다음 사진">&#8250;</button>
+  </div>
+</section>
+
+<nav class="pager">
+  ${prev ? `<a href="${prev}.html">&#8249; ${prev}학년</a>` : '<a href="./">&#8249; 처음으로</a>'}
+  ${next ? `<a href="${next}.html">${next}학년 &#8250;</a>` : '<a href="./">처음으로 &#8250;</a>'}
+</nav>
+
+${footer()}
+${popHtml()}`;
   document.title = `${g}학년 · ${SHOW.title}`;
   startComments(`grade-${g}`);
+
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-pop]');
+    if (b) { openPop(b.dataset.pop); return; }
+    const pop = document.getElementById('pop');
+    if (e.target === pop || e.target.closest('.pop-close')) closePop();
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closePop(); });
 
   const wrap = document.querySelector('.panorama-wrap');
   const step = () => (wrap.querySelector('.photo-scene')?.offsetWidth || 300) + 14;
