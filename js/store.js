@@ -286,13 +286,17 @@ function makeDemoStore() {
     // 쿠폰
     watchMyCoupons(email, cb) { return watch(() => Object.values(db.coupons || {}).filter(c => c.email === String(email || '').toLowerCase()), cb); },
     watchAllCoupons(cb) { return watch(() => Object.values(db.coupons || {}).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)), cb); },
-    async issueCoupon(email, uid, kind = 'salvage') {
-      const e = String(email || '').trim().toLowerCase(); const k = COUPON_KINDS[kind];
-      const id = couponIdFor(kind, e);
+    // 개발자가 직접 주는 쿠폰: 여러 사람에게, 원하는 금액으로, 한 사람에게 여러 장도
+    async issueCoupons(owners, { name, amount, minTotal = 0, count = 1 }) {
       db.coupons = db.coupons || {};
-      if (db.coupons[id]) throw new Error('이 이메일은 이미 이 쿠폰을 받았어요.');
-      db.coupons[id] = { id, kind, email: e, uid: uid || '', name: k.name, amount: k.amount, minTotal: k.minTotal, used: false, orderId: '', createdAt: Date.now() };
+      let n = 0;
+      for (const { email, uid } of owners) for (let i = 0; i < count; i++) {
+        const id = 'gift_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+        db.coupons[id] = { id, kind: 'gift', email: String(email).toLowerCase(), uid, name, amount, minTotal, used: false, orderId: '', createdAt: Date.now() };
+        n++;
+      }
       save();
+      return n;
     },
     async setCouponUsed(id, used) { const c = (db.coupons || {})[id]; if (c) { Object.assign(c, used ? { used: true } : { used: false, orderId: '', usedAt: 0 }); save(); } },
     // 보물찾기(Salvage Operation) 쿠폰 받기: 인증된 학교 계정이면 한 이메일에 한 번만
@@ -613,13 +617,18 @@ async function makeFirebaseStore() {
       return listOf(F.query(F.collection(fs, 'coupons'), F.where('email', '==', String(email || '').toLowerCase())), cb, onErr);
     },
     watchAllCoupons(cb, onErr) { return listOf(F.query(F.collection(fs, 'coupons'), F.limit(2000)), l => cb(l.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))), onErr); },
-    async issueCoupon(email, uid, kind = 'salvage') {
-      const e = String(email || '').trim().toLowerCase(); const k = COUPON_KINDS[kind];
-      const ref = F.doc(fs, 'coupons', couponIdFor(kind, e));
-      await F.runTransaction(fs, async tx => {
-        if ((await tx.get(ref)).exists()) throw new Error('이 이메일은 이미 이 쿠폰을 받았어요.');
-        tx.set(ref, { kind, email: e, uid: uid || '', name: k.name, amount: k.amount, minTotal: k.minTotal, used: false, orderId: '', createdAt: F.serverTimestamp() });
-      });
+    // 개발자가 직접 주는 쿠폰: 여러 사람에게, 원하는 금액으로, 한 사람에게 여러 장도 (문서 id는 자동)
+    async issueCoupons(owners, { name, amount, minTotal = 0, count = 1 }) {
+      const docs = [];
+      for (const { email, uid } of owners) for (let i = 0; i < count; i++) {
+        docs.push({ kind: 'gift', email: String(email).toLowerCase(), uid, name, amount, minTotal, used: false, orderId: '', createdAt: F.serverTimestamp() });
+      }
+      for (let i = 0; i < docs.length; i += 450) {
+        const b = F.writeBatch(fs);
+        docs.slice(i, i + 450).forEach(d => b.set(F.doc(F.collection(fs, 'coupons')), d));
+        await b.commit();
+      }
+      return docs.length;
     },
     async setCouponUsed(id, used) { await F.updateDoc(F.doc(fs, 'coupons', id), used ? { used: true } : { used: false, orderId: '', usedAt: null }); },
     async deleteCoupon(id) { await F.deleteDoc(F.doc(fs, 'coupons', id)); },

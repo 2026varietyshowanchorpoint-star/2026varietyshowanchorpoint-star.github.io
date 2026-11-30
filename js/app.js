@@ -509,7 +509,7 @@ function couponPicker(subtotal) {
     <label class="radio"><input type="radio" name="coupon" value="" checked>쓰지 않음</label>
     ${usable.map(c => {
       const ok = subtotal >= (c.minTotal || 0);
-      return `<label class="radio ${ok ? '' : 'disabled'}"><input type="radio" name="coupon" value="${esc(c.id)}" ${ok ? '' : 'disabled'}>${esc(c.name)} <b>-${won(c.amount)}</b><span class="pay-hint">${ok ? `${won(c.minTotal)} 이상 주문` : `${won(c.minTotal)} 이상 주문해야 쓸 수 있어요`}</span></label>`;
+      return `<label class="radio ${ok ? '' : 'disabled'}"><input type="radio" name="coupon" value="${esc(c.id)}" ${ok ? '' : 'disabled'}>${esc(c.name)} <b>-${won(c.amount)}</b><span class="pay-hint">${!c.minTotal ? '아무 주문에나' : ok ? `${won(c.minTotal)} 이상 주문` : `${won(c.minTotal)} 이상 주문해야 쓸 수 있어요`}</span></label>`;
     }).join('')}
   </fieldset>`;
 }
@@ -534,7 +534,7 @@ function renderCoupons() {
       <div class="coupon-amount">-${won(c.amount)}</div>
       <div class="coupon-body">
         <strong>${esc(c.name)}</strong>
-        <span>${won(c.minTotal)} 이상 주문할 때 한 번 쓸 수 있어요</span>
+        <span>${c.minTotal ? `${won(c.minTotal)} 이상 주문할 때` : '주문할 때'} 한 번 쓸 수 있어요</span>
         <span class="coupon-state">${c.used ? `사용함${byOrder[c.orderId] ? ` (주문 #${esc(byOrder[c.orderId].number)})` : ''}` : '사용 가능. 주문서에서 고르세요'}</span>
       </div>
     </article>`).join('');

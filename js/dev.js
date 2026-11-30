@@ -91,6 +91,7 @@ function renderCoupons() {
       <td class="nowrap">${esc(timeText(c.createdAt))}</td>
       <td>${esc(c.email)}</td>
       <td>${esc(c.name)} <span class="muted">-${esc(Number(c.amount).toLocaleString())}원</span></td>
+      <td class="nowrap">${c.minTotal ? `${esc(Number(c.minTotal).toLocaleString())}원 이상` : '<span class="muted">조건 없음</span>'}</td>
       <td>${c.used ? '<span class="badge badge-green">사용함</span>' : '<span class="badge">안 씀</span>'}</td>
       <td>${c.used ? (o ? `#${esc(o.number)} ${esc(o.student)}` : esc(c.orderId || '')) : ''}</td>
       <td class="nowrap">
@@ -98,18 +99,39 @@ function renderCoupons() {
         <button class="btn ghost small danger" data-cpn-del="${esc(c.id)}">삭제</button>
       </td>
     </tr>`;
-  }).join('') : '<tr><td colspan="6" class="muted">쿠폰이 없어요.</td></tr>';
+  }).join('') : '<tr><td colspan="7" class="muted">쿠폰이 없어요.</td></tr>';
 }
 $('#cpnSearch').addEventListener('input', renderCoupons);
 $('#cpnForm').onsubmit = async ev => {
   ev.preventDefault();
-  const email = $('#cpnEmail').value.trim().toLowerCase();
-  if (!validEmail(email)) return toast('이메일 형식이 맞지 않아요.', 'error');
-  if (!email.endsWith('@his.sc.kr') && !confirm('학교 메일(@his.sc.kr)이 아니에요. 펀드 주문은 학교 계정만 할 수 있어서 이 쿠폰은 쓸 수 없어요. 그래도 줄까요?')) return;
+  const emails = [...new Set($('#cpnEmails').value.split(/[\s,;]+/).map(e => e.trim().toLowerCase()).filter(Boolean))];
+  const amount = Math.round(Number($('#cpnAmount').value));
+  const minTotal = Math.max(0, Math.round(Number($('#cpnMin').value) || 0));
+  const count = Math.round(Number($('#cpnCount').value));
+  const name = $('#cpnName').value.trim() || '특별 할인 쿠폰';
+  if (!emails.length) return toast('받는 사람 이메일을 적어 주세요.', 'error');
+  const bad = emails.filter(e => !validEmail(e));
+  if (bad.length) return toast(`이메일 형식이 맞지 않아요: ${bad.join(', ')}`, 'error');
+  if (!(amount >= 100 && amount <= 100000)) return toast('할인 금액은 100원에서 100,000원 사이로 적어 주세요.', 'error');
+  if (!(count >= 1 && count <= 20)) return toast('한 사람당 장수는 1~20장으로 적어 주세요.', 'error');
   // 쿠폰은 지금 계정(uid)에 붙는다. 한 번도 로그인 안 한 이메일은 계정이 없어서 줄 수 없다
-  const owner = (st.users || []).find(u => String(u.email || '').toLowerCase() === email);
-  if (!owner) return toast('이 이메일로 로그인한 계정이 아직 없어요. 한 번 로그인한 뒤에 줄 수 있어요.', 'error');
-  try { await store.issueCoupon(email, owner.uid || owner.id); $('#cpnEmail').value = ''; toast('쿠폰을 줬어요.', 'good'); } catch (err) { toast(errText(err), 'error'); }
+  const byEmail = Object.fromEntries((st.users || []).map(u => [String(u.email || '').toLowerCase(), u]));
+  const owners = emails.filter(e => byEmail[e]).map(e => ({ email: e, uid: byEmail[e].uid || byEmail[e].id }));
+  const missing = emails.filter(e => !byEmail[e]);
+  const notSchool = owners.filter(o => !o.email.endsWith('@his.sc.kr')).map(o => o.email);
+  if (!owners.length) return toast(`로그인한 적 있는 계정이 없어요: ${missing.join(', ')}`, 'error');
+  const lines = [
+    `${owners.length}명에게 "${name}" ${amount.toLocaleString()}원 할인 쿠폰을 ${count}장씩 (모두 ${owners.length * count}장) 줄까요?`,
+    minTotal ? `${minTotal.toLocaleString()}원 이상 주문할 때만 쓸 수 있어요.` : '주문 금액 조건 없이 쓸 수 있어요.',
+    missing.length ? `\n로그인한 적 없어서 빠지는 사람: ${missing.join(', ')}` : '',
+    notSchool.length ? `\n학교 메일이 아니라 펀드 주문에 못 쓰는 사람: ${notSchool.join(', ')}` : '',
+  ];
+  if (!confirm(lines.filter(Boolean).join('\n'))) return;
+  try {
+    const n = await store.issueCoupons(owners, { name, amount, minTotal, count });
+    $('#cpnEmails').value = '';
+    toast(`쿠폰 ${n}장을 줬어요.${missing.length ? ` (${missing.length}명은 로그인 기록이 없어 뺐어요)` : ''}`, 'good');
+  } catch (err) { toast(errText(err), 'error'); }
 };
 $('#cpnRows').addEventListener('click', async e => {
   const t = e.target.closest('[data-cpn-toggle]');
