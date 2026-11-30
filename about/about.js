@@ -3,6 +3,7 @@ import {
   COMMENTS_ON, watchPage, addComment,
   DAILY_ON, watchUser, signInSchool, signOutSchool, watchDaily, addDailyPost, deleteMyPost,
 } from './comments.js?v=8';
+import { startTranslate } from './i18n.js?v=1';
 
 const GRADE_LIST = [7, 8, 9, 10, 11, 12];
 
@@ -657,3 +658,6 @@ document.querySelectorAll('.photo-box.has-photo img').forEach(img => {
     b.innerHTML = `<span>사진을 못 찾았어요<br>${esc(img.getAttribute('src'))}</span>`;
   });
 });
+
+// 영어 번역 버튼 (오른쪽 아래 ENG). 화면을 다 그린 뒤에 붙인다
+startTranslate();
