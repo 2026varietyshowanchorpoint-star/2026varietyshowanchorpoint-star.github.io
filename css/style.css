@@ -3,18 +3,18 @@
    한 가지만 튀게: 주문 번호는 절취선이 있는 표(티켓)로 보여 준다. 나머지는 조용하게. */
 
 :root {
-  --ink: #0d1f4f;
-  --ink-2: #1c3a8a;
-  --ink-soft: #e6ecfb;
-  --blue: #2457f5;
-  --blue-dark: #1a43c9;
-  --blue-soft: #e3ebff;
-  --paper: #f2f5fc;
-  --card: #ffffff;
-  --line: #dbe2f1;
-  --line-strong: #bfc9e0;
+  --ink: #263E5C; /* 벌티 메인보다 어두운 색: 글자, 무대 띠 */
+  --ink-2: #3A5C84; /* 벌티 메인 */
+  --ink-soft: #E6ECF5;
+  --blue: #3A5C84; /* 벌티 메인: 버튼, 선택 표시 */
+  --blue-dark: #2E4A6B;
+  --blue-soft: #E3EAF4;
+  --paper: #ECEFF6; /* 바탕 */
+  --card: #F7F7FF; /* 벌티 흰색: 카드 */
+  --line: #D9E0EB;
+  --line-strong: #C9D3E3;
   --muted: #5f6b88;
-  --on-ink-muted: #aebde6;
+  --on-ink-muted: #B9CBE2; /* 진한 바탕 위 옅은 글자 (벌티 서브 #7899C0 계열) */
   --bulb: #ffd43b;
   --bulb-soft: #fff5cc;
   --pop: #e5383b;
@@ -175,7 +175,7 @@ body:not(.admin) .tab { flex: 1; }
   border-top: 1px dashed var(--line-strong); transition: background .15s;
 }
 .board-row:first-child { border-top: 0; }
-.board-row.in-cart { background: #f4f7ff; box-shadow: inset 4px 0 0 var(--blue); }
+.board-row.in-cart { background: #F7F7FF; box-shadow: inset 4px 0 0 var(--blue); }
 .board-img { flex: none; width: 64px; height: 64px; object-fit: cover; border-radius: 14px; background: var(--ink-soft); }
 .board-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .board-name { font-size: 17px; font-weight: 800; }
@@ -251,7 +251,7 @@ body:not(.admin) .tab { flex: 1; }
 }
 .form fieldset .radio input { position: absolute; opacity: 0; pointer-events: none; }
 .form fieldset .radio:has(input:checked) { background: var(--blue); border-color: var(--blue); color: #fff; }
-.form fieldset .radio:has(input:checked) .pay-hint { color: #dbe5ff; }
+.form fieldset .radio:has(input:checked) .pay-hint { color: #E3EAF4; }
 .form fieldset .radio:has(input:focus-visible) { outline: 3px solid var(--ink-2); outline-offset: 2px; }
 .pay-hint { font-size: 12px; font-weight: 500; color: var(--muted); }
 .row { display: flex; gap: 8px; }
@@ -327,7 +327,7 @@ body:not(.admin) .tab { flex: 1; }
 .order-card.st-ready .stub { background: var(--mint); }
 .order-card.st-ready .stub-num { color: #fff; }
 .order-card.st-ready { border-color: var(--mint); }
-.order-card.st-done .stub { background: #4d5c86; }
+.order-card.st-done .stub { background: #4F6A8C; }
 .order-card.st-done .stub-num { color: #fff; }
 .order-card.st-cancelled { opacity: .55; }
 .order-card.st-cancelled .stub { background: #8b95ae; }
@@ -342,14 +342,14 @@ body:not(.admin) .tab { flex: 1; }
 
 .badge { display: inline-block; font-size: 12px; font-weight: 800; padding: 2px 8px; border-radius: 99px; background: #e9edf6; color: #45506d; white-space: nowrap; }
 .badge-gray { background: #e9edf6; color: #45506d; }
-.badge-blue { background: #e1e7ff; color: #2c3c9e; }
+.badge-blue { background: #E3EAF4; color: #3A5C84; }
 .badge-purple { background: #ece5ff; color: #5536bd; }
 .badge-green { background: var(--mint-soft); color: #0b6a48; }
-.badge-dark { background: #3d4a73; color: #fff; }
+.badge-dark { background: #3A5C84; color: #fff; }
 .badge-red { background: var(--pop-soft); color: #9c1f22; }
 .stub .badge-gray { background: #ffffff22; color: #fff; }
 .pay-tag { font-size: 12px; font-weight: 800; color: var(--ink-2); border: 1.5px solid var(--line-strong); padding: 1px 8px; border-radius: 99px; }
-.tag-mini { font-size: 11px; font-weight: 800; background: #e1e7ff; color: #2c3c9e; padding: 1px 6px; border-radius: 5px; }
+.tag-mini { font-size: 11px; font-weight: 800; background: #E3EAF4; color: #3A5C84; padding: 1px 6px; border-radius: 5px; }
 
 /* ---------- 펀드·개발자 공통 ---------- */
 .gate { padding: 40px 16px; }
@@ -437,7 +437,7 @@ body:not(.admin) .tab { flex: 1; }
 .table th { background: var(--paper); font-size: 12px; color: var(--muted); font-weight: 800; }
 .table th, .table td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: left; font-size: 14px; white-space: nowrap; }
 .table tbody tr:last-child td { border-bottom: 0; }
-.table tbody tr:hover td { background: #f7f9fe; }
+.table tbody tr:hover td { background: #F7F7FF; }
 .table td.nowrap .btn { margin-right: 4px; }
 .log-table tr.log-logout td { color: var(--muted); }
 .log-table tr.log-signup td:nth-child(4) { color: var(--mint); font-weight: 800; }
