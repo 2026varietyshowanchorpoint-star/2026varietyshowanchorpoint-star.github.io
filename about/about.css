@@ -319,3 +319,7 @@ body.no-scroll { overflow: hidden; }
 .pop-quote { grid-column: 1 / -1; margin-top: 14px; background: var(--tint); border: 1px solid var(--card-border); border-radius: 10px; padding: 14px 18px; text-align: center; font-style: italic; color: var(--text-dark); line-height: 1.8; }
 .pop-quote.blank { font-style: italic; }
 @media (max-width: 520px) { .pop-box { padding: 26px 20px; } .pop-face { width: 72px; height: 72px; } }
+
+/* ---------- 영어 번역 버튼 (뮤지컬 페이지 ENG 버튼처럼) ---------- */
+.lang-btn { position: fixed; right: clamp(14px,3vw,28px); bottom: clamp(14px,3vw,28px); z-index: 1250; width: 56px; height: 56px; border-radius: 50%; border: none; background: var(--main); color: var(--white); font-family: var(--font-classic); font-weight: 700; font-size: .82rem; letter-spacing: .5px; cursor: pointer; box-shadow: 0 8px 20px rgba(10,25,70,.3); transition: background .2s, transform .2s; }
+.lang-btn:hover { background: var(--main-dark); transform: scale(1.06); }
