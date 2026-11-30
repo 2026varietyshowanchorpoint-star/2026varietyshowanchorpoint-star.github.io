@@ -3,7 +3,8 @@
 // 줄을 바꾸고 싶으면 글 안에 \n 을 넣는다.
 //
 // 사진과 로고: about/img 폴더에 파일을 올리고, 그 파일 이름을 적는다.
-// 예) logo: 'logo.png'  /  photo: '2025-stage.jpg'
+// 예) logo: 'logo.png'  /  photo: '2025-stage.png'
+// 사진은 전부 png로 올린다.
 // 파일 이름은 영어, 숫자, - 로만 짓는 게 안전하다.
 // 비워 두면 점선 "사진 넣을 자리" 상자가 나온다.
 
@@ -113,19 +114,14 @@ export const TEAMS = [
 
 // 학년별 내용. 7~12학년.
 // theme: 주제 / story: 무슨 내용인지 / cover: 학년 페이지 맨 위 큰 사진 (가로 사진)
-// highlights: 주요 볼거리. title(볼거리 이름)과 desc(설명). 개수 자유
 // leader: 학년 리더의 말 / student: 대표 학생의 말 (photo는 세로 프로필 사진)
 // photos: 연습 사진 모음. photo(파일)와 caption(사진 밑 설명). 개수 자유
-//   학부모들이 사진마다 댓글을 달 수 있다. 사진 파일 이름을 나중에 바꾸면 그 사진의 댓글은 안 보이게 된다
+// 학부모들이 사진마다 댓글을 달 수 있다. 사진 파일 이름을 나중에 바꾸면 그 사진의 댓글은 안 보이게 된다
 function emptyGrade() {
   return {
     theme: '',
     story: '',
     cover: '',
-    highlights: [
-      { title: '', desc: '' },
-      { title: '', desc: '' },
-    ],
     leader: { name: '', text: '', photo: '' },
     student: { name: '', text: '', photo: '' },
     photos: [
@@ -137,97 +133,86 @@ function emptyGrade() {
   };
 }
 
-// 학년 연습 사진은 images/학년사진/<학년>/ 폴더에 올린다.
-// 파일 이름 규칙: <학년>_사진_<번호>.jpg 또는 .png  (예: 7_사진_1.jpg)
-// 사진을 올린 뒤, 아래 G(학년, '') 의 따옴표 안에 파일 이름을 그대로 적으면 된다. 확장자(.jpg/.png)까지 똑같이.
+// 학년 연습 사진은 images/학년사진/<학년>/ 폴더에 png로 올린다.
+// 파일 이름 규칙: <학년>_사진_<번호>.png (예: 7_사진_1.png)
+// 규칙대로 올렸으면 G(학년, '') 따옴표 안에 번호만 적으면 된다. 예) G(7, '1') 은 7_사진_1.png
+// 다른 이름으로 올렸으면 파일 이름을 .png까지 그대로 적는다.
 // 따옴표가 비어 있으면 페이지에 점선 '사진 넣을 자리'가 나온다. 칸을 더 늘리려면 줄을 복사해서 번호만 바꾸면 된다.
-const G = (grade, file) => (String(file || '').trim() ? `../images/학년사진/${grade}/${String(file).trim()}` : '');
+const G = (grade, file) => {
+  const f = String(file || '').trim();
+  if (!f) return '';
+  const name = /^\d+$/.test(f) ? grade + '_사진_' + f + '.png' : f;
+  return '../images/학년사진/' + grade + '/' + name;
+};
 
 export const GRADES = {
   7: {
     ...emptyGrade(),
     photos: [
-      { photo: G(7, ''), caption: '' }, // 7_사진_1.jpg 또는 .png
-      { photo: G(7, ''), caption: '' }, // 7_사진_2.jpg 또는 .png
-      { photo: G(7, ''), caption: '' }, // 7_사진_3.jpg 또는 .png
-      { photo: G(7, ''), caption: '' }, // 7_사진_4.jpg 또는 .png
+      { photo: G(7, ''), caption: '' }, // 7_사진_1.png (숫자 1만 적어도 된다)
+      { photo: G(7, ''), caption: '' }, // 7_사진_2.png
+      { photo: G(7, ''), caption: '' }, // 7_사진_3.png
+      { photo: G(7, ''), caption: '' }, // 7_사진_4.png
     ],
   },
   8: {
     ...emptyGrade(),
     photos: [
-      { photo: G(8, ''), caption: '' }, // 8_사진_1.jpg 또는 .png
-      { photo: G(8, ''), caption: '' }, // 8_사진_2.jpg 또는 .png
-      { photo: G(8, ''), caption: '' }, // 8_사진_3.jpg 또는 .png
-      { photo: G(8, ''), caption: '' }, // 8_사진_4.jpg 또는 .png
+      { photo: G(8, ''), caption: '' }, // 8_사진_1.png (숫자 1만 적어도 된다)
+      { photo: G(8, ''), caption: '' }, // 8_사진_2.png
+      { photo: G(8, ''), caption: '' }, // 8_사진_3.png
+      { photo: G(8, ''), caption: '' }, // 8_사진_4.png
     ],
   },
   9: {
     ...emptyGrade(),
     photos: [
-      { photo: G(9, ''), caption: '' }, // 9_사진_1.jpg 또는 .png
-      { photo: G(9, ''), caption: '' }, // 9_사진_2.jpg 또는 .png
-      { photo: G(9, ''), caption: '' }, // 9_사진_3.jpg 또는 .png
-      { photo: G(9, ''), caption: '' }, // 9_사진_4.jpg 또는 .png
+      { photo: G(9, ''), caption: '' }, // 9_사진_1.png (숫자 1만 적어도 된다)
+      { photo: G(9, ''), caption: '' }, // 9_사진_2.png
+      { photo: G(9, ''), caption: '' }, // 9_사진_3.png
+      { photo: G(9, ''), caption: '' }, // 9_사진_4.png
     ],
   },
   10: {
     ...emptyGrade(),
     photos: [
-      { photo: G(10, '스크린샷 2026-11-29 212448.png'), caption: '예시 사진' }, // 예시. 나중에 10_사진_1 로 바꾸기
-      { photo: G(10, ''), caption: '' }, // 10_사진_2.jpg 또는 .png
-      { photo: G(10, ''), caption: '' }, // 10_사진_3.jpg 또는 .png
-      { photo: G(10, ''), caption: '' }, // 10_사진_4.jpg 또는 .png
+      { photo: G(10, '스크린샷 2026-11-29 212448.png'), caption: '예시 사진' }, // 예시. 나중에 '1'로 바꾸기
+      { photo: G(10, ''), caption: '' }, // 10_사진_2.png
+      { photo: G(10, ''), caption: '' }, // 10_사진_3.png
+      { photo: G(10, ''), caption: '' }, // 10_사진_4.png
     ],
   },
   11: {
     ...emptyGrade(),
     photos: [
-      { photo: G(11, ''), caption: '' }, // 11_사진_1.jpg 또는 .png
-      { photo: G(11, ''), caption: '' }, // 11_사진_2.jpg 또는 .png
-      { photo: G(11, ''), caption: '' }, // 11_사진_3.jpg 또는 .png
-      { photo: G(11, ''), caption: '' }, // 11_사진_4.jpg 또는 .png
+      { photo: G(11, ''), caption: '' }, // 11_사진_1.png (숫자 1만 적어도 된다)
+      { photo: G(11, ''), caption: '' }, // 11_사진_2.png
+      { photo: G(11, ''), caption: '' }, // 11_사진_3.png
+      { photo: G(11, ''), caption: '' }, // 11_사진_4.png
     ],
   },
   12: {
     ...emptyGrade(),
     photos: [
-      { photo: G(12, ''), caption: '' }, // 12_사진_1.jpg 또는 .png
-      { photo: G(12, ''), caption: '' }, // 12_사진_2.jpg 또는 .png
-      { photo: G(12, ''), caption: '' }, // 12_사진_3.jpg 또는 .png
-      { photo: G(12, ''), caption: '' }, // 12_사진_4.jpg 또는 .png
+      { photo: G(12, ''), caption: '' }, // 12_사진_1.png (숫자 1만 적어도 된다)
+      { photo: G(12, ''), caption: '' }, // 12_사진_2.png
+      { photo: G(12, ''), caption: '' }, // 12_사진_3.png
+      { photo: G(12, ''), caption: '' }, // 12_사진_4.png
     ],
   },
 };
 
-// 매일 사진 (daily.html). 벌티가 시작하면 하루에 한 덩어리씩 추가한다.
-// 새 날은 맨 위에 넣는다 (위에 있는 날이 페이지에서도 먼저 나온다).
-// 사진은 about/img/daily 폴더에 올리고 'daily/파일이름' 으로 적는다.
-// 사진을 누르면 학부모들이 댓글을 달 수 있다. 사진 파일 이름을 나중에 바꾸면 그 사진의 댓글은 안 보이게 되니 조심.
-export const DAILY = [
-  // {
-  //   date: '12월 15일 (월)',
-  //   title: '연습 1일차',
-  //   note: '',
-  //   photos: [
-  //     { photo: 'daily/1215-1.jpg', caption: '9학년 첫 리허설' },
-  //     { photo: 'daily/1215-2.jpg', caption: '' },
-  //   ],
-  // },
-];
+// 매일 사진 (daily.html)은 학생들이 학교 구글 계정으로 로그인해서 직접 올린다 (패들렛처럼).
+// 누가 언제 무엇을 올렸는지는 개발자 화면(dev.html) '매일 사진' 탭에서 보고 지울 수 있다.
 
 // 내용을 채울 때는 위의 emptyGrade() 대신 이렇게 직접 쓰면 된다:
 // 7: {
 //   theme: '우주 정거장',
 //   story: '7학년이 ...',
-//   cover: 'grade7-cover.jpg',
-//   highlights: [
-//     { title: '단체 칼군무', desc: '...' },
-//     { title: '...', desc: '...' },
-//   ],
-//   leader: { name: '홍길동', text: '...', photo: 'grade7-leader.jpg' },
-//   student: { name: '김철수', text: '...', photo: 'grade7-student.jpg' },
+//   cover: 'grade7-cover.png',
+//   leader: { name: '홍길동', text: '...', photo: 'grade7-leader.png' },
+//   student: { name: '김철수', text: '...', photo: 'grade7-student.png' },
 //   photos: [
-//     { photo: 'grade7-1.jpg', caption: '첫 연습' },
+//     { photo: G(7, '1'), caption: '첫 연습' },
 //   ],
 // },
