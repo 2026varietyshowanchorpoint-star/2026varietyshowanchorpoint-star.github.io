@@ -286,15 +286,26 @@ function makeDemoStore() {
     // 쿠폰
     watchMyCoupons(email, cb) { return watch(() => Object.values(db.coupons || {}).filter(c => c.email === String(email || '').toLowerCase()), cb); },
     watchAllCoupons(cb) { return watch(() => Object.values(db.coupons || {}).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)), cb); },
-    async issueCoupon(email, kind = 'salvage') {
+    async issueCoupon(email, uid, kind = 'salvage') {
       const e = String(email || '').trim().toLowerCase(); const k = COUPON_KINDS[kind];
       const id = couponIdFor(kind, e);
       db.coupons = db.coupons || {};
       if (db.coupons[id]) throw new Error('이 이메일은 이미 이 쿠폰을 받았어요.');
-      db.coupons[id] = { id, kind, email: e, name: k.name, amount: k.amount, minTotal: k.minTotal, used: false, orderId: '', createdAt: Date.now() };
+      db.coupons[id] = { id, kind, email: e, uid: uid || '', name: k.name, amount: k.amount, minTotal: k.minTotal, used: false, orderId: '', createdAt: Date.now() };
       save();
     },
     async setCouponUsed(id, used) { const c = (db.coupons || {})[id]; if (c) { Object.assign(c, used ? { used: true } : { used: false, orderId: '', usedAt: 0 }); save(); } },
+    // 가입 쿠폰: 인증된 학교 계정이면 한 이메일에 한 번만 자동으로 준다
+    async ensureSignupCoupon() {
+      const u = authUser;
+      if (!u || !u.email || !u.emailVerified || !isSchoolEmail(u.email)) return null;
+      const e = u.email.toLowerCase(); const k = COUPON_KINDS.salvage; const id = couponIdFor('salvage', e);
+      db.coupons = db.coupons || {};
+      if (db.coupons[id]) return null;
+      db.coupons[id] = { id, kind: 'salvage', email: e, uid: u.uid, name: k.name, amount: k.amount, minTotal: k.minTotal, used: false, orderId: '', createdAt: Date.now() };
+      save();
+      return { name: k.name, amount: k.amount };
+    },
     async deleteCoupon(id) { if (db.coupons) delete db.coupons[id]; save(); },
     async deleteOrder(id) { delete db.orders[id]; save(); },
     // 행사 전 정리: 주문 전부 삭제 + 번호를 1부터 다시
@@ -429,7 +440,32 @@ async function makeFirebaseStore() {
       await A.sendEmailVerification(current);
     },
     // 메일 링크를 눌렀는지 서버에서 다시 확인한다
-    async reloadUser() { if (current) { await current.reload(); current = auth.currentUser; } return current; },
+    async reloadUser() {
+      if (current) {
+        await current.reload(); current = auth.currentUser;
+        if (current && current.emailVerified) await current.getIdToken(true); // 규칙이 '인증됨'을 바로 알게 토큰을 새로 받는다
+      }
+      return current;
+    },
+    // 가입 쿠폰: 인증된 학교 계정(구글은 바로, 메일 가입은 인증 링크를 누른 뒤)에 한 이메일당 한 번만 자동으로 준다.
+    // 쿠폰 문서 id가 이메일이라, 계정을 지우고 다시 가입해도 같은 이메일로는 다시 안 나간다.
+    // 쿠폰에는 그때 계정 uid가 적혀서, 새로 만든 계정에는 예전 쿠폰이 보이지 않는다.
+    async ensureSignupCoupon() {
+      let u = current;
+      if (!u || !u.email || !isSchoolEmail(u.email)) return null;
+      if (!u.emailVerified) {
+        try { await u.reload(); u = auth.currentUser; current = u; } catch (e) { return null; }
+        if (!u || !u.emailVerified) return null;
+        await u.getIdToken(true);
+      }
+      const e = u.email.toLowerCase(); const k = COUPON_KINDS.salvage;
+      const ref = F.doc(fs, 'coupons', couponIdFor('salvage', e));
+      return F.runTransaction(fs, async tx => {
+        if ((await tx.get(ref)).exists()) return null;
+        tx.set(ref, { kind: 'salvage', email: e, uid: u.uid, name: k.name, amount: k.amount, minTotal: k.minTotal, used: false, orderId: '', createdAt: F.serverTimestamp() });
+        return { name: k.name, amount: k.amount };
+      });
+    },
     // 비밀번호 재설정 메일 (개발자가 학생을 도울 때)
     async sendPasswordReset(email) {
       if (!validEmail(email)) throw new Error('이메일 형식이 맞지 않아요.');
@@ -575,12 +611,12 @@ async function makeFirebaseStore() {
       return listOf(F.query(F.collection(fs, 'coupons'), F.where('email', '==', String(email || '').toLowerCase())), cb, onErr);
     },
     watchAllCoupons(cb, onErr) { return listOf(F.query(F.collection(fs, 'coupons'), F.limit(2000)), l => cb(l.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))), onErr); },
-    async issueCoupon(email, kind = 'salvage') {
+    async issueCoupon(email, uid, kind = 'salvage') {
       const e = String(email || '').trim().toLowerCase(); const k = COUPON_KINDS[kind];
       const ref = F.doc(fs, 'coupons', couponIdFor(kind, e));
       await F.runTransaction(fs, async tx => {
         if ((await tx.get(ref)).exists()) throw new Error('이 이메일은 이미 이 쿠폰을 받았어요.');
-        tx.set(ref, { kind, email: e, name: k.name, amount: k.amount, minTotal: k.minTotal, used: false, orderId: '', createdAt: F.serverTimestamp() });
+        tx.set(ref, { kind, email: e, uid: uid || '', name: k.name, amount: k.amount, minTotal: k.minTotal, used: false, orderId: '', createdAt: F.serverTimestamp() });
       });
     },
     async setCouponUsed(id, used) { await F.updateDoc(F.doc(fs, 'coupons', id), used ? { used: true } : { used: false, orderId: '', usedAt: null }); },

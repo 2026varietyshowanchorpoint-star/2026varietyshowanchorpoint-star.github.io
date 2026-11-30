@@ -106,7 +106,10 @@ $('#cpnForm').onsubmit = async ev => {
   const email = $('#cpnEmail').value.trim().toLowerCase();
   if (!validEmail(email)) return toast('이메일 형식이 맞지 않아요.', 'error');
   if (!email.endsWith('@his.sc.kr') && !confirm('학교 메일(@his.sc.kr)이 아니에요. 펀드 주문은 학교 계정만 할 수 있어서 이 쿠폰은 쓸 수 없어요. 그래도 줄까요?')) return;
-  try { await store.issueCoupon(email); $('#cpnEmail').value = ''; toast('쿠폰을 줬어요.', 'good'); } catch (err) { toast(errText(err), 'error'); }
+  // 쿠폰은 지금 계정(uid)에 붙는다. 한 번도 로그인 안 한 이메일은 계정이 없어서 줄 수 없다
+  const owner = (st.users || []).find(u => String(u.email || '').toLowerCase() === email);
+  if (!owner) return toast('이 이메일로 로그인한 계정이 아직 없어요. 한 번 로그인한 뒤에 줄 수 있어요.', 'error');
+  try { await store.issueCoupon(email, owner.uid || owner.id); $('#cpnEmail').value = ''; toast('쿠폰을 줬어요.', 'good'); } catch (err) { toast(errText(err), 'error'); }
 };
 $('#cpnRows').addEventListener('click', async e => {
   const t = e.target.closest('[data-cpn-toggle]');
