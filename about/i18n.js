@@ -41,7 +41,7 @@ export const WORDS = {
 };
 
 const LANG_KEY = 'bulti-lang';
-const CACHE_KEY = 'bulti-tr-en-v1';
+const CACHE_KEY = 'bulti-tr-en-v2';
 const HANGUL = /[가-힣]/;
 const ATTRS = ['placeholder', 'aria-label', 'alt', 'title'];
 
@@ -79,7 +79,9 @@ function toEnglish(text) {
   if (cache[text]) return Promise.resolve(cache[text]);
   if (pending.has(text)) return pending.get(text);
   const p = limit(async () => {
-    const url = 'https://translate.googleapis.com/translate_a/single?client=gtx&sl=ko&tl=en&dt=t&q=' + encodeURIComponent(text);
+    // '벌티'는 번역기가 '벌(punishment)'로 옮겨서 미리 바꿔 둔다
+    const q = text.replace(/벌티/g, 'Variety Show');
+    const url = 'https://translate.googleapis.com/translate_a/single?client=gtx&sl=ko&tl=en&dt=t&q=' + encodeURIComponent(q);
     const r = await fetch(url);
     if (!r.ok) throw new Error('translate ' + r.status);
     const j = await r.json();
@@ -107,6 +109,10 @@ function quick(text) {
 
 function skip(el) {
   return !el || !!el.closest('script, style, textarea, input, [data-notranslate]');
+}
+// 속성(안내 글, 그림 설명)은 입력 칸 것도 번역한다
+function skipAttr(el) {
+  return !el || !!el.closest('script, style, [data-notranslate]');
 }
 
 function noteFail(err) {
@@ -146,14 +152,14 @@ function translateAttrs(el) {
 function translateTree(root) {
   if (!on || !root) return;
   if (root.nodeType === 3) { if (!skip(root.parentElement) && HANGUL.test(root.nodeValue)) translateNode(root); return; }
-  if (root.nodeType !== 1 || skip(root)) return;
+  if (root.nodeType !== 1 || skipAttr(root)) return;
   const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
     acceptNode: t => (HANGUL.test(t.nodeValue) && !skip(t.parentElement) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT),
   });
   const nodes = [];
   while (w.nextNode()) nodes.push(w.currentNode);
   nodes.forEach(translateNode);
-  [root, ...root.querySelectorAll(ATTRS.map(a => `[${a}]`).join(','))].forEach(el => { if (!skip(el)) translateAttrs(el); });
+  [root, ...root.querySelectorAll(ATTRS.map(a => `[${a}]`).join(','))].forEach(el => { if (!skipAttr(el)) translateAttrs(el); });
 }
 
 function translateTitle() {
@@ -201,7 +207,7 @@ export function startTranslate() {
     if (!on) return;
     for (const m of list) {
       if (m.type === 'characterData') { if (HANGUL.test(m.target.nodeValue) && !skip(m.target.parentElement)) translateNode(m.target); }
-      else if (m.type === 'attributes') { if (!skip(m.target)) translateAttrs(m.target); }
+      else if (m.type === 'attributes') { if (!skipAttr(m.target)) translateAttrs(m.target); }
       else m.addedNodes.forEach(translateTree);
     }
   }).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS });
