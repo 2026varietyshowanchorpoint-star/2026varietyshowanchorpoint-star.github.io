@@ -1,4 +1,4 @@
-import { SHOW, VERSE, GREETING, HISTORY_INTRO, HISTORY, TEAMS, GRADES } from './data.js?v=11';
+import { SHOW, VERSE, GREETING, HISTORY_INTRO, HISTORY, TEAMS, GRADES } from './data.js?v=12';
 import {
   COMMENTS_ON, watchPage, addComment,
   DAILY_ON, watchUser, signInSchool, signOutSchool, watchDaily, addDailyPost, deleteMyPost,
@@ -278,6 +278,7 @@ ${header(g)}
   <p class="hero-kicker">${esc(SHOW.title)}</p>
   <h1 class="grade-title"><span>${g}</span>학년</h1>
   ${text(d.theme, '학년 주제', 'p', 'hero-sub')}
+  ${has(d.themeMore) ? `<p class="hero-more">${lines(d.themeMore)}</p>` : ''}
   <div class="grade-cover">${photo(d.cover, `${g}학년 대표 사진 넣을 자리`, 'cover')}</div>
 </section>
 

@@ -72,6 +72,7 @@ section.alt { background: var(--white); }
 .hero-slot--poster { aspect-ratio: 3 / 4; }
 .hero-info { text-align: center; padding: 8px 24px 44px; }
 .hero-sub { font-family: var(--font-classic); font-weight: 700; font-size: clamp(1.15rem,2.6vw,1.6rem); letter-spacing: .5px; }
+.hero-more { max-width: 620px; margin: 14px auto 0; font-size: clamp(.86rem,1.5vw,.95rem); line-height: 1.8; opacity: .85; }
 .hero-when { margin-top: 8px; font-size: clamp(.85rem,1.5vw,.98rem); color: #dde5f0; }
 .hero .blank, .hero .blank-inline { border-color: rgba(255,255,255,.45); color: rgba(255,255,255,.75) !important; background: transparent; }
 .hero .blank { display: inline-block; }

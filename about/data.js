@@ -116,7 +116,9 @@ export const TEAMS = [
 // 학년 페이지 순서: 학년 주제·대표 사진 > 무대 소개 > 등장인물 > 학년 역할 > 학년 리더 > 사진
 // 학년 페이지는 그 학년 학생들이 먼저 보이고, 학년 리더(윗학년)는 뒤쪽에 나온다.
 //
-// theme: 주제 / story: 무대 소개 (대략적인 시놉시스) / cover: 학년 페이지 맨 위 큰 사진 (가로 사진, 그 학년 사진)
+// theme: 주제 (학년 페이지 맨 위 큰 글씨, 첫 화면 학년 카드에도 나온다)
+// themeMore: 주제 설명 (학년 페이지에서 주제 바로 밑에 작게 나온다). 줄을 바꾸려면 \n
+// story: 무대 소개 (대략적인 시놉시스) / cover: 학년 페이지 맨 위 큰 사진 (가로 사진, 그 학년 사진)
 // characters: 등장인물. role(배역), name(맡은 학생), photo(세로 사진, 없어도 됨), desc(인물 소개나 대사). 누르면 desc가 나온다
 // parts: 학년 학생별 역할 (뮤지컬 파트 구분처럼). name(역할 이름, 예: 연기, 댄스, 소품), what(하는 일), members(이름은 쉼표로 구분)
 // leaders: 학년 리더. photo는 단체 사진(가로).
@@ -127,6 +129,7 @@ export const TEAMS = [
 function emptyGrade() {
   return {
     theme: '',
+    themeMore: '',
     story: '',
     cover: '',
     characters: [
@@ -171,6 +174,8 @@ const L = (grade, file) => {
 export const GRADES = {
   7: {
     ...emptyGrade(),
+    theme: '믿음의 사람들',
+    themeMore: '우리의 Anchor Point: 믿음\n우리의 신앙 생활에서 중요한 Anchor Point의 믿음에 대해 소개하는 장\n키워드: 믿음 / 말씀: 히브리서 11장\n자녀에게 이야기해 주는 믿음의 사람들 이야기',
     leaders: {
       photo: L(7, ''), // 학년 리더 단체 사진. 예) L(7, '단체.png')
       people: [
@@ -192,6 +197,8 @@ export const GRADES = {
   },
   8: {
     ...emptyGrade(),
+    theme: '우리의 Anchor Point: 말씀',
+    themeMore: '우리의 신앙 생활에서 중요한 Anchor Point의 말씀(자라감)에 대해 소개하는 장\n키워드: 말씀 / 말씀: 히브리서 5~6장, 시편 1편 1~4절\n말씀으로 자라감의 중요성, 말씀으로 선악을 분별하여 복의 자리에 있는 그리스도인',
     leaders: {
       photo: L(8, ''), // 학년 리더 단체 사진. 예) L(8, '단체.png')
       people: [
@@ -213,6 +220,8 @@ export const GRADES = {
   },
   9: {
     ...emptyGrade(),
+    theme: '우리의 Anchor Point를 위해 해야 되는 것: 모든 무거운 것과 얽매이기 쉬운 죄를 벗어버리는 것',
+    themeMore: '우리의 Anchor Point의 소망으로 나아가기 위해 해야 하는 것들\n키워드: 우리의 우상 / 말씀: 히브리서 2장 1절, 10장, 12장\n서로에게 하는 권면: 우상을 버리고!',
     leaders: {
       photo: L(9, ''), // 학년 리더 단체 사진. 예) L(9, '단체.png')
       people: [
