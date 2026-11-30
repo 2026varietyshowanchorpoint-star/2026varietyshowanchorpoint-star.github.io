@@ -125,6 +125,25 @@ service cloud.firestore {
       allow delete: if isFund();
     }
 
+    // 매일 사진(about/daily.html, 패들렛): 누구나 보고, 학교 구글 계정(@his.sc.kr)으로 로그인한 사람만 올린다.
+    // 올린 사람 uid와 이메일은 로그인 정보와 같아야 해서 남의 이름으로 올릴 수 없다. 사진은 문서 안에 넣어서 950,000자까지.
+    // 고치기는 아무도 못 하고, 지우기는 올린 본인, 펀드 담당, 개발자만.
+    match /daily_photos/{id} {
+      allow read: if true;
+      allow create: if (isDev() || (schoolUser() && request.auth.token.email_verified == true))
+        && request.resource.data.keys().hasOnly(['uid', 'email', 'name', 'caption', 'image', 'width', 'height', 'createdAt'])
+        && request.resource.data.keys().hasAll(['uid', 'email', 'name', 'caption', 'image', 'width', 'height', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.email == request.auth.token.email.lower()
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 30
+        && request.resource.data.caption is string && request.resource.data.caption.size() <= 200
+        && request.resource.data.image is string && request.resource.data.image.size() <= 950000
+        && request.resource.data.width is number && request.resource.data.height is number
+        && request.resource.data.createdAt == request.time;
+      allow update: if false;
+      allow delete: if isFund() || (signedIn() && resource.data.uid == request.auth.uid);
+    }
+
     // 개발자는 위에 없는 컬렉션까지 전부 읽고 쓸 수 있다
     match /{document=**} {
       allow read, write: if isDev();
