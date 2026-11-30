@@ -112,14 +112,27 @@ service cloud.firestore {
       allow update: if isDev() || (signedIn() && (counterPlaced() || counterCancelled()));
     }
 
-    // 쿠폰 { kind, email, name, amount, minTotal, used, orderId }. 문서 id는 '<종류>__<이메일>'
-    //   주인(같은 이메일로 로그인한 사람)은 자기 쿠폰만 보고, 주문할 때 '사용함'으로만 바꿀 수 있다
-    //   담당자 취소 때 돌려주는 건 펀드 담당·개발자만. 만들기·지우기는 지금은 개발자만
+    // 쿠폰 { kind, email, uid, name, amount, minTotal, used, orderId }. 문서 id는 '<종류>__<이메일>'
+    //   가입 쿠폰: 인증된 학교 계정이 자기 이메일 쿠폰을 한 번만 만들 수 있다 (이미 있으면 못 만든다.
+    //   계정을 지우고 다시 가입해도 같은 이메일 문서가 남아 있어서 다시 못 받는다)
+    //   주인(같은 이메일 + 같은 uid)만 자기 쿠폰을 쓰고, 주문할 때 '사용함'으로만 바꿀 수 있다
+    //   담당자 취소 때 돌려주는 건 펀드 담당·개발자만. 지우기는 개발자만
     match /coupons/{cid} {
-      allow read: if isFund() || (signedIn() && resource.data.email == myEmail());
-      allow create, delete: if isDev();
+      allow read: if isFund() || (signedIn() && (resource == null || resource.data.email == myEmail()));
+      allow delete: if isDev();
+      allow create: if isDev()
+        || (schoolUser() && request.auth.token.email_verified == true
+            && cid == 'salvage__' + myEmail()
+            && request.resource.data.keys().hasOnly(['kind', 'email', 'uid', 'name', 'amount', 'minTotal', 'used', 'orderId', 'createdAt'])
+            && request.resource.data.kind == 'salvage'
+            && request.resource.data.email == myEmail()
+            && request.resource.data.uid == request.auth.uid
+            && request.resource.data.amount == 1500
+            && request.resource.data.minTotal == 2000
+            && request.resource.data.used == false
+            && request.resource.data.orderId == '');
       allow update: if isFund()
-        || (schoolUser() && resource.data.email == myEmail()
+        || (schoolUser() && resource.data.email == myEmail() && resource.data.get('uid', '') == request.auth.uid
             && resource.data.used == false && request.resource.data.used == true
             && changed().hasOnly(['used', 'orderId', 'usedAt'])
             && getAfter(orderPath(request.resource.data.orderId)).data.coupon == cid);
@@ -128,7 +141,7 @@ service cloud.firestore {
     function couponOk(d, oid) {
       let before = get(couponPath(d.coupon)).data;
       let after = getAfter(couponPath(d.coupon)).data;
-      return before.used == false && before.email == myEmail()
+      return before.used == false && before.email == myEmail() && before.get('uid', '') == request.auth.uid
         && after.used == true && after.orderId == oid
         && d.couponDiscount == before.amount && d.subtotal >= before.get('minTotal', 0);
     }
