@@ -79,7 +79,7 @@ export const TEAMS = [
   {
     name: '디렉터',
     what: '선생님 & 리더 소통',
-    leaders: '김수훈',
+    leaders: '김수흔',
   },
   {
     name: '부디렉터',
