@@ -26,6 +26,26 @@ export const isDeveloper = u => !!(u && u.email && DEV_LIST.includes(u.email.toL
 // 메일 형식 확인. 공백 없는 로컬@도메인.최상위 형태만 통과시킨다.
 export const validEmail = s => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((s || '').trim());
 
+// ---------- 쿠폰, 순번 할인, 취소 시간 ----------
+// 쿠폰 문서 id는 '<종류>__<이메일>' 이라서 한 이메일은 종류마다 쿠폰을 하나만 가진다.
+export const COUPON_KINDS = {
+  salvage: { name: 'Salvage Operation Ticket', amount: 1500, minTotal: 2000 },
+};
+export const couponIdFor = (kind, email) => `${kind}__${String(email || '').trim().toLowerCase()}`;
+// 취소 안 된 주문 기준 50, 100, 150 ... 번째 주문은 5,000원 할인 (남는 돈은 돌려주지 않는다)
+export const MILESTONE_EVERY = 50;
+export const MILESTONE_DISCOUNT = 5000;
+// 주문한 사람은 주문 후 3분 안에만, '접수됨'일 때만 취소할 수 있다
+export const CANCEL_WINDOW_MS = 3 * 60 * 1000;
+export const canBuyerCancel = (o, now = Date.now()) => !!o && o.status === 'pending' && !!o.createdAt && now - o.createdAt < CANCEL_WINDOW_MS;
+// 할인 계산. 총액은 0원 밑으로 내려가지 않는다
+export function priceOrder(subtotal, couponDiscount = 0, milestoneDiscount = 0) {
+  return Math.max(0, (Number(subtotal) || 0) - (Number(couponDiscount) || 0) - (Number(milestoneDiscount) || 0));
+}
+function milestoneFor(valid, awarded) {
+  return valid % MILESTONE_EVERY === 0 && !(awarded || []).includes(valid) ? MILESTONE_DISCOUNT : 0;
+}
+
 // 이 페이지 이름 (로그인 기록에 남는다): 'order' | 'fund' | 'dev'
 let pageName = 'order';
 export function setPage(name) { pageName = name; }
@@ -90,7 +110,7 @@ function makeDemoStore() {
       const id = 'm' + (i + 1);
       menu[id] = { id, name, price, category, soldOut: false, order: i, description: '' };
     });
-    return { menu, orders: {}, users: {}, logs: [], counter: 0, settings: { open: true, notice: '' } };
+    return { menu, orders: {}, users: {}, logs: [], counter: 0, valid: 0, awarded: [], coupons: {}, settings: { open: true, notice: '' } };
   }
   function load() {
     try { const raw = localStorage.getItem(KEY); if (raw) return JSON.parse(raw); } catch (e) { /* 무시 */ }
@@ -221,25 +241,64 @@ function makeDemoStore() {
     async updateMenu(id, patch) { db.menu[id] = { ...db.menu[id], ...patch }; save(); },
     async deleteMenu(id) { delete db.menu[id]; save(); },
 
-    async placeOrder(order) {
-      db.counter += 1;
+    async placeOrder(order, { coupon = '' } = {}) {
+      const subtotal = Number(order.total) || 0;
+      let couponDiscount = 0, couponName = '';
+      if (coupon) {
+        const c = (db.coupons || {})[coupon];
+        if (!c || c.used) throw new Error('이 쿠폰은 쓸 수 없어요. 쿠폰함을 다시 확인해 주세요.');
+        if (subtotal < (c.minTotal || 0)) throw new Error(`쿠폰은 ${c.minTotal}원 이상 주문할 때만 쓸 수 있어요.`);
+        couponDiscount = c.amount; couponName = c.name;
+      }
+      db.counter += 1; db.valid = (db.valid || 0) + 1; db.awarded = db.awarded || [];
+      const milestoneDiscount = milestoneFor(db.valid, db.awarded);
+      if (milestoneDiscount) db.awarded.push(db.valid);
       const id = 'o' + Date.now().toString(36);
       const now = Date.now();
-      db.orders[id] = { ...order, id, number: db.counter, status: 'pending', paid: false, createdAt: now, updatedAt: now };
+      const total = priceOrder(subtotal, couponDiscount, milestoneDiscount);
+      db.orders[id] = { ...order, id, number: db.counter, seq: db.valid, subtotal, total, coupon, couponName, couponDiscount, milestoneDiscount, status: 'pending', paid: false, createdAt: now, updatedAt: now };
+      if (coupon) Object.assign(db.coupons[coupon], { used: true, orderId: id, usedAt: now });
       save();
-      return { id, number: db.counter };
+      return { id, number: db.counter, seq: db.valid, subtotal, total, couponDiscount, couponName, milestoneDiscount };
     },
     watchMyOrders(uid, cb) { return watch(() => sortNewest(Object.values(db.orders).filter(o => o.uid === uid)), cb); },
     watchAllOrders(cb) { return watch(() => sortNewest(Object.values(db.orders)), cb); },
     async updateOrder(id, patch) { db.orders[id] = { ...db.orders[id], ...patch, updatedAt: Date.now() }; save(); },
+    // 주문자 취소: 3분 안, '접수됨'일 때만. 순번에서 빠지고 쿠폰은 돌려주지 않는다
     async cancelMyOrder(id) {
       const o = db.orders[id];
-      if (!o || o.status !== 'pending') throw new Error('이미 처리 중인 주문은 취소할 수 없습니다.');
-      o.status = 'cancelled'; o.updatedAt = Date.now(); save();
+      if (!o || o.status !== 'pending') throw new Error('이미 처리 중인 주문은 취소할 수 없어요.');
+      if (!canBuyerCancel(o)) throw new Error('주문 후 3분이 지나서 취소할 수 없어요. 펀드 담당자에게 말해 주세요.');
+      o.status = 'cancelled'; o.cancelledBy = 'buyer'; o.updatedAt = Date.now();
+      if (o.seq) db.valid = Math.max(0, (db.valid || 0) - 1);
+      save();
     },
+    // 담당자 취소: 이유를 꼭 적는다. 순번에서 빠지고 쿠폰은 돌려준다
+    async cancelOrder(id, reason) {
+      const o = db.orders[id];
+      if (!o || o.status === 'cancelled') throw new Error('이미 취소된 주문이에요.');
+      if (!String(reason || '').trim()) throw new Error('취소 이유를 적어 주세요.');
+      o.status = 'cancelled'; o.cancelledBy = 'staff'; o.cancelReason = String(reason).trim().slice(0, 200); o.updatedAt = Date.now();
+      if (o.seq) db.valid = Math.max(0, (db.valid || 0) - 1);
+      if (o.coupon && db.coupons && db.coupons[o.coupon]) Object.assign(db.coupons[o.coupon], { used: false, orderId: '', usedAt: 0 });
+      save();
+    },
+    // 쿠폰
+    watchMyCoupons(email, cb) { return watch(() => Object.values(db.coupons || {}).filter(c => c.email === String(email || '').toLowerCase()), cb); },
+    watchAllCoupons(cb) { return watch(() => Object.values(db.coupons || {}).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)), cb); },
+    async issueCoupon(email, kind = 'salvage') {
+      const e = String(email || '').trim().toLowerCase(); const k = COUPON_KINDS[kind];
+      const id = couponIdFor(kind, e);
+      db.coupons = db.coupons || {};
+      if (db.coupons[id]) throw new Error('이 이메일은 이미 이 쿠폰을 받았어요.');
+      db.coupons[id] = { id, kind, email: e, name: k.name, amount: k.amount, minTotal: k.minTotal, used: false, orderId: '', createdAt: Date.now() };
+      save();
+    },
+    async setCouponUsed(id, used) { const c = (db.coupons || {})[id]; if (c) { Object.assign(c, used ? { used: true } : { used: false, orderId: '', usedAt: 0 }); save(); } },
+    async deleteCoupon(id) { if (db.coupons) delete db.coupons[id]; save(); },
     async deleteOrder(id) { delete db.orders[id]; save(); },
     // 행사 전 정리: 주문 전부 삭제 + 번호를 1부터 다시
-    async resetOrders() { db.orders = {}; db.counter = 0; db.settings = { ...db.settings, ready: [] }; save(); },
+    async resetOrders() { db.orders = {}; db.counter = 0; db.valid = 0; db.awarded = []; db.settings = { ...db.settings, ready: [] }; save(); },
      async resetUsers(mode) { let n = 0; for (const [id, u] of Object.entries(db.users)) { if (DEV_LIST.includes(String(u.email || '').toLowerCase())) continue; n++; if (mode === 'all') delete db.users[id]; else if (mode === 'info') { delete u.student; delete u.location; } else delete u.role; } if (mode !== 'info') db.staff = []; save(); return n; },
     async exportAll() { return JSON.parse(JSON.stringify(db)); },
     async resetDemo() { db = fresh(); save(); },
@@ -441,20 +500,37 @@ async function makeFirebaseStore() {
     async deleteMenu(id) { await F.deleteDoc(F.doc(fs, 'menu', id)); },
 
     // 주문 번호는 meta/counter 문서를 트랜잭션으로 1씩 올려서 붙인다
-    async placeOrder(order) {
+    // n: 주문 번호(계속 올라감) / valid: 취소 안 된 주문 수 (취소되면 1 내려감) / awarded: 이미 할인 준 순번
+    // seq(=valid)가 50의 배수면 5,000원 할인. 쿠폰은 같은 트랜잭션에서 '사용함'으로 바꾼다
+    async placeOrder(order, { coupon = '' } = {}) {
       const counterRef = F.doc(fs, 'meta', 'counter');
       const orderRef = F.doc(F.collection(fs, 'orders'));
-      const number = await F.runTransaction(fs, async tx => {
+      const couponRef = coupon ? F.doc(fs, 'coupons', coupon) : null;
+      return F.runTransaction(fs, async tx => {
         const c = await tx.get(counterRef);
-        const n = (c.exists() ? c.data().n : 0) + 1;
-        tx.set(counterRef, { n });
+        const cd = c.exists() ? c.data() : {};
+        const subtotal = Number(order.total) || 0;
+        let couponDiscount = 0, couponName = '';
+        if (couponRef) {
+          const cs = await tx.get(couponRef);
+          const cp = cs.exists() ? cs.data() : null;
+          if (!cp || cp.used) throw new Error('이 쿠폰은 쓸 수 없어요. 쿠폰함을 다시 확인해 주세요.');
+          if (subtotal < (cp.minTotal || 0)) throw new Error(`쿠폰은 ${cp.minTotal}원 이상 주문할 때만 쓸 수 있어요.`);
+          couponDiscount = cp.amount; couponName = cp.name || '';
+        }
+        const n = (cd.n || 0) + 1;
+        const valid = (cd.valid || 0) + 1;
+        const awarded = cd.awarded || [];
+        const milestoneDiscount = milestoneFor(valid, awarded);
+        const total = priceOrder(subtotal, couponDiscount, milestoneDiscount);
+        tx.set(counterRef, { n, valid, awarded: milestoneDiscount ? [...awarded, valid] : awarded, last: orderRef.id });
         tx.set(orderRef, {
-          ...order, number: n, status: 'pending', paid: false,
-          createdAt: F.serverTimestamp(), updatedAt: F.serverTimestamp(),
+          ...order, number: n, seq: valid, subtotal, total, coupon, couponName, couponDiscount, milestoneDiscount,
+          status: 'pending', paid: false, createdAt: F.serverTimestamp(), updatedAt: F.serverTimestamp(),
         });
-        return n;
+        if (couponRef) tx.update(couponRef, { used: true, orderId: orderRef.id, usedAt: F.serverTimestamp() });
+        return { id: orderRef.id, number: n, seq: valid, subtotal, total, couponDiscount, couponName, milestoneDiscount };
       });
-      return { id: orderRef.id, number };
     },
     // 내 주문은 email이 아니라 uid로 찾는다
     watchMyOrders(uid, cb) {
@@ -464,7 +540,51 @@ async function makeFirebaseStore() {
       return listOf(F.query(F.collection(fs, 'orders'), F.orderBy('createdAt', 'desc'), F.limit(1000)), cb, onErr);
     },
     async updateOrder(id, patch) { await F.updateDoc(F.doc(fs, 'orders', id), { ...patch, updatedAt: F.serverTimestamp() }); },
-    async cancelMyOrder(id) { await F.updateDoc(F.doc(fs, 'orders', id), { status: 'cancelled', updatedAt: F.serverTimestamp() }); },
+    // 주문자 취소: 3분 안, '접수됨'일 때만 (규칙에서도 막는다). 순번에서 빠지고 쿠폰은 돌려주지 않는다
+    async cancelMyOrder(id) {
+      const orderRef = F.doc(fs, 'orders', id);
+      const counterRef = F.doc(fs, 'meta', 'counter');
+      await F.runTransaction(fs, async tx => {
+        const os = await tx.get(orderRef);
+        const o = os.exists() ? fromSnap(os) : null;
+        if (!o || o.status !== 'pending') throw new Error('이미 처리 중인 주문은 취소할 수 없어요.');
+        if (!canBuyerCancel(o)) throw new Error('주문 후 3분이 지나서 취소할 수 없어요. 펀드 담당자에게 말해 주세요.');
+        const cs = o.seq ? await tx.get(counterRef) : null;
+        tx.update(orderRef, { status: 'cancelled', cancelledBy: 'buyer', updatedAt: F.serverTimestamp() });
+        if (cs) tx.update(counterRef, { valid: Math.max(0, (cs.data().valid || 0) - 1), last: id });
+      });
+    },
+    // 담당자 취소: 이유를 꼭 적는다. 순번에서 빠지고 쿠폰은 돌려준다. 주문자 화면에 이유와 함께 알림이 간다
+    async cancelOrder(id, reason) {
+      const why = String(reason || '').trim().slice(0, 200);
+      if (!why) throw new Error('취소 이유를 적어 주세요.');
+      const orderRef = F.doc(fs, 'orders', id);
+      const counterRef = F.doc(fs, 'meta', 'counter');
+      await F.runTransaction(fs, async tx => {
+        const os = await tx.get(orderRef);
+        const o = os.exists() ? os.data() : null;
+        if (!o || o.status === 'cancelled') throw new Error('이미 취소된 주문이에요.');
+        const cs = o.seq ? await tx.get(counterRef) : null;
+        tx.update(orderRef, { status: 'cancelled', cancelledBy: 'staff', cancelReason: why, updatedAt: F.serverTimestamp() });
+        if (cs) tx.update(counterRef, { valid: Math.max(0, (cs.data().valid || 0) - 1), last: id });
+        if (o.coupon) tx.update(F.doc(fs, 'coupons', o.coupon), { used: false, orderId: '', usedAt: null });
+      });
+    },
+    // 쿠폰
+    watchMyCoupons(email, cb, onErr) {
+      return listOf(F.query(F.collection(fs, 'coupons'), F.where('email', '==', String(email || '').toLowerCase())), cb, onErr);
+    },
+    watchAllCoupons(cb, onErr) { return listOf(F.query(F.collection(fs, 'coupons'), F.limit(2000)), l => cb(l.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))), onErr); },
+    async issueCoupon(email, kind = 'salvage') {
+      const e = String(email || '').trim().toLowerCase(); const k = COUPON_KINDS[kind];
+      const ref = F.doc(fs, 'coupons', couponIdFor(kind, e));
+      await F.runTransaction(fs, async tx => {
+        if ((await tx.get(ref)).exists()) throw new Error('이 이메일은 이미 이 쿠폰을 받았어요.');
+        tx.set(ref, { kind, email: e, name: k.name, amount: k.amount, minTotal: k.minTotal, used: false, orderId: '', createdAt: F.serverTimestamp() });
+      });
+    },
+    async setCouponUsed(id, used) { await F.updateDoc(F.doc(fs, 'coupons', id), used ? { used: true } : { used: false, orderId: '', usedAt: null }); },
+    async deleteCoupon(id) { await F.deleteDoc(F.doc(fs, 'coupons', id)); },
     async deleteOrder(id) { await F.deleteDoc(F.doc(fs, 'orders', id)); },
     async resetOrders() {
       const s = await F.getDocs(F.collection(fs, 'orders'));
@@ -473,14 +593,14 @@ async function makeFirebaseStore() {
         s.docs.slice(i, i + 450).forEach(d => b.delete(d.ref));
         await b.commit();
       }
-      await F.setDoc(F.doc(fs, 'meta', 'counter'), { n: 0 });
+      await F.setDoc(F.doc(fs, 'meta', 'counter'), { n: 0, valid: 0, awarded: [], last: '' });
       await F.setDoc(F.doc(fs, 'meta', 'settings'), { ready: [] }, { merge: true });
       return s.docs.length;
     },
      async resetUsers(mode) { const s = await F.getDocs(F.collection(fs, 'users')); const docs = s.docs.filter(d => !DEV_LIST.includes(String(d.data().email || '').toLowerCase())); for (let i = 0; i < docs.length; i += 450) { const b = F.writeBatch(fs); docs.slice(i, i + 450).forEach(d => mode === 'all' ? b.delete(d.ref) : b.update(d.ref, mode === 'info' ? { student: F.deleteField(), location: F.deleteField() } : { role: F.deleteField() })); await b.commit(); } if (mode !== 'info') await F.setDoc(F.doc(fs, 'meta', 'staff'), { emails: [] }); return docs.length; },
     async exportAll() {
       const out = {};
-      for (const c of ['users', 'orders', 'menu', 'login_logs', 'meta']) {
+      for (const c of ['users', 'orders', 'menu', 'login_logs', 'meta', 'coupons']) {
         const s = await F.getDocs(F.collection(fs, c));
         out[c] = s.docs.map(fromSnap);
       }

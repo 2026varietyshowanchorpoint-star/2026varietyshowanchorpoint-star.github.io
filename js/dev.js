@@ -14,18 +14,19 @@ const METHOD = { google: '구글', email: '이메일', demo: '데모' };
 const PAGE = { order: '학생 주문', fund: '펀드', dev: '개발자' };
 const ROLE = { '': '일반', fund: '펀드 담당' };
 
-const st = { logs: [], users: [], staff: [], comments: [], seenComments: null, newComments: 0, daily: [], seenDaily: null, newDaily: 0, ordersPanel: null };
+const st = { logs: [], users: [], staff: [], coupons: [], comments: [], seenComments: null, newComments: 0, daily: [], seenDaily: null, newDaily: 0, ordersPanel: null };
 let mounted = [];
 
 if (DEMO) $('#banners').innerHTML = `<div class="banner warn">${PREVIEW ? '미리보기 모드예요. 로그인 없이 열리고, 기록은 이 브라우저 안에만 남아요.' : '데모 모드예요. 기록은 이 브라우저 안에만 남아요.'}</div>`;
 
 tabs($('#nav'), {
-  logs: $('#tab-logs'), comments: $('#tab-comments'), daily: $('#tab-daily'), users: $('#tab-users'), orders: $('#tab-orders'), walkup: $('#tab-walkup'), menu: $('#tab-menu'),
+  logs: $('#tab-logs'), comments: $('#tab-comments'), daily: $('#tab-daily'), coupons: $('#tab-coupons'), users: $('#tab-users'), orders: $('#tab-orders'), walkup: $('#tab-walkup'), menu: $('#tab-menu'),
   accounting: $('#tab-accounting'), stats: $('#tab-stats'), settings: $('#tab-settings'), system: $('#tab-system'),
 }, name => {
   if (name === 'stats' && st.ordersPanel) renderStats($('#tab-stats'), st.ordersPanel.orders);
   if (name === 'comments') { st.newComments = 0; renderCommentBadge(); }
   if (name === 'daily') { st.newDaily = 0; renderDailyBadge(); }
+  if (name === 'coupons') renderCoupons();
 });
 
 $('#outBtn').onclick = () => store.signOut().then(() => toast('로그아웃했어요.'));
@@ -65,9 +66,61 @@ store.onAuth(u => {
     { unsub: store.watchUsers(l => { st.users = l; renderUsers(); }) },
     { unsub: store.watchStaff(l => { st.staff = l; renderStaff(); renderUsers(); }) },
     { unsub: store.watchComments(onComments, e => toast('댓글을 불러오지 못했어요: ' + errText(e), 'error')) },
+    { unsub: store.watchAllCoupons(l => { st.coupons = l; renderCoupons(); }, e => toast('쿠폰을 불러오지 못했어요: ' + errText(e), 'error')) },
     { unsub: store.watchDaily(onDaily, e => toast('매일 사진을 불러오지 못했어요: ' + errText(e), 'error')) },
   );
   askNotify();
+});
+
+/* ---------- 쿠폰 ---------- */
+
+function renderCoupons() {
+  const list = st.coupons || [];
+  const used = list.filter(c => c.used).length;
+  $('#cpnStats').innerHTML = `
+    <div class="stat"><span>나간 쿠폰</span><strong>${list.length}</strong></div>
+    <div class="stat"><span>사용함</span><strong>${used}</strong></div>
+    <div class="stat"><span>안 씀</span><strong>${list.length - used}</strong></div>
+    <div class="stat"><span>할인한 금액</span><strong>${list.filter(c => c.used).reduce((s, c) => s + (Number(c.amount) || 0), 0).toLocaleString()}원</strong></div>`;
+  const q = $('#cpnSearch').value.trim().toLowerCase();
+  const rows = list.filter(c => !q || String(c.email || '').includes(q));
+  const orders = st.ordersPanel ? st.ordersPanel.orders || [] : [];
+  $('#cpnRows').innerHTML = rows.length ? rows.map(c => {
+    const o = orders.find(x => x.id === c.orderId);
+    return `<tr>
+      <td class="nowrap">${esc(timeText(c.createdAt))}</td>
+      <td>${esc(c.email)}</td>
+      <td>${esc(c.name)} <span class="muted">-${esc(Number(c.amount).toLocaleString())}원</span></td>
+      <td>${c.used ? '<span class="badge badge-green">사용함</span>' : '<span class="badge">안 씀</span>'}</td>
+      <td>${c.used ? (o ? `#${esc(o.number)} ${esc(o.student)}` : esc(c.orderId || '')) : ''}</td>
+      <td class="nowrap">
+        <button class="btn ghost small" data-cpn-toggle="${esc(c.id)}" data-used="${c.used ? 1 : 0}">${c.used ? '안 쓴 걸로' : '쓴 걸로'}</button>
+        <button class="btn ghost small danger" data-cpn-del="${esc(c.id)}">삭제</button>
+      </td>
+    </tr>`;
+  }).join('') : '<tr><td colspan="6" class="muted">쿠폰이 없어요.</td></tr>';
+}
+$('#cpnSearch').addEventListener('input', renderCoupons);
+$('#cpnForm').onsubmit = async ev => {
+  ev.preventDefault();
+  const email = $('#cpnEmail').value.trim().toLowerCase();
+  if (!validEmail(email)) return toast('이메일 형식이 맞지 않아요.', 'error');
+  if (!email.endsWith('@his.sc.kr') && !confirm('학교 메일(@his.sc.kr)이 아니에요. 펀드 주문은 학교 계정만 할 수 있어서 이 쿠폰은 쓸 수 없어요. 그래도 줄까요?')) return;
+  try { await store.issueCoupon(email); $('#cpnEmail').value = ''; toast('쿠폰을 줬어요.', 'good'); } catch (err) { toast(errText(err), 'error'); }
+};
+$('#cpnRows').addEventListener('click', async e => {
+  const t = e.target.closest('[data-cpn-toggle]');
+  const d = e.target.closest('[data-cpn-del]');
+  try {
+    if (t) {
+      const toUsed = t.dataset.used !== '1';
+      if (!confirm(toUsed ? '이 쿠폰을 쓴 걸로 바꿀까요?' : '이 쿠폰을 안 쓴 걸로 되돌릴까요? 주인이 다시 쓸 수 있게 돼요.')) return;
+      await store.setCouponUsed(t.dataset.cpnToggle, toUsed); toast('바꿨어요.');
+    } else if (d) {
+      if (!confirm('이 쿠폰을 지울까요? 지우면 그 이메일로 다시 받을 수 있게 돼요.')) return;
+      await store.deleteCoupon(d.dataset.cpnDel); toast('지웠어요.');
+    }
+  } catch (err) { toast(errText(err), 'error'); }
 });
 
 /* ---------- 댓글 (벌티 웹사이트 사진 댓글) ---------- */

@@ -63,7 +63,7 @@ const NEXT = {
   making: [['delivering', '배달 출발'], ['ready', '나왔어요 (픽업)']],
   delivering: [['done', '배달 완료']],
   ready: [['done', '전달 완료']],
-  done: [], cancelled: [['pending', '다시 접수']],
+  done: [], cancelled: [], // 취소한 주문은 되살리지 않는다 (순번 할인 숫자가 꼬인다)
 };
 
 // dev: true면 아무 상태로나 바꾸기, 주문 삭제가 추가된다
@@ -78,6 +78,16 @@ export function mountOrders(root, { dev = false, onNewCount, onOrders } = {}) {
     <div class="order-board" data-r="list"></div>`;
   const st = { orders: [], filter: 'active', query: '', seen: null, fresh: new Set() };
   const R = n => $(`[data-r=${n}]`, root);
+
+  // 담당자 취소: 이유를 꼭 받는다. 주문자 화면에 이유가 같이 뜬다. 쿠폰을 썼으면 돌려준다
+  async function cancelWithReason(id) {
+    const o = st.orders.find(x => x.id === id);
+    const reason = prompt(`#${o ? o.number : ''} 주문을 취소할까요?\n주문자에게 보낼 취소 이유를 적어 주세요.${o && o.coupon ? '\n(쓴 쿠폰은 주문자에게 돌려줘요)' : ''}`, '');
+    if (reason === null) return false;
+    if (!reason.trim()) { toast('취소 이유를 적어야 취소돼요.', 'error'); return false; }
+    await store.cancelOrder(id, reason.trim());
+    return true;
+  }
 
   // 접수됨·만드는 중 주문의 메뉴를 다 더해서 "지금 만들 것"을 보여 준다
   function renderPrep() {
@@ -106,7 +116,7 @@ export function mountOrders(root, { dev = false, onNewCount, onOrders } = {}) {
         ${ageTag(o)}
       </div>
       <div class="ticket-main">
-        <header>${badge(o.status)}${o.source === 'walkup' ? '<span class="badge badge-blue">현장</span>' : ''}${o.pickup ? '<span class="badge badge-purple">픽업</span>' : ''}<span class="time">${timeText(o.createdAt)}</span></header>
+        <header>${badge(o.status)}${o.source === 'walkup' ? '<span class="badge badge-blue">현장</span>' : ''}${o.coupon ? '<span class="badge badge-green">쿠폰</span>' : ''}${o.milestoneDiscount ? `<span class="badge badge-purple">${esc(o.seq)}번째</span>` : ''}${o.pickup ? '<span class="badge badge-purple">픽업</span>' : ''}<span class="time">${timeText(o.createdAt)}</span></header>
         <div class="who"><strong>${esc(o.student)}</strong>${o.pickup ? '' : `<span class="where">${esc(o.location)}</span>`}</div>
         <ul class="items">${(o.items || []).map(i => `<li><span>${esc(i.name)}</span><b>${esc(i.qty)}</b></li>`).join('')}</ul>
         ${o.note ? `<p class="note">${esc(o.note)}</p>` : ''}
@@ -115,6 +125,12 @@ export function mountOrders(root, { dev = false, onNewCount, onOrders } = {}) {
           ${change ? `<span class="warn-text">거스름돈 ${won(change)} (${won(o.cashGiven)} 냄)</span>` : ''}
           <strong>${won(o.total)}</strong>
         </div>
+        ${o.couponDiscount || o.milestoneDiscount ? `<div class="discount-tags">
+          <span>상품 ${won(o.subtotal)}</span>
+          ${o.couponDiscount ? `<span class="badge badge-green">쿠폰 -${won(o.couponDiscount)}</span><span class="muted">${esc(o.couponName || '')}</span>` : ''}
+          ${o.milestoneDiscount ? `<span class="badge badge-purple">${esc(o.seq)}번째 주문 -${won(o.milestoneDiscount)}</span>` : ''}
+        </div>` : ''}
+        ${o.status === 'cancelled' ? `<p class="cancel-reason">${o.cancelledBy === 'buyer' ? '주문자가 직접 취소' : `담당자 취소${o.cancelReason ? `: ${esc(o.cancelReason)}` : ''}`}</p>` : ''}
         <div class="actions">
           ${(NEXT[o.status] || []).filter(([s]) => o.source === 'walkup' ? true : !(o.pickup && s === 'delivering') && !(o.pickup === false && s === 'ready')).map(([s, label]) => `<button class="btn primary small" data-set="${s}">${label}</button>`).join('')}
           ${o.payment === 'transfer' && o.status !== 'cancelled'
@@ -156,7 +172,10 @@ export function mountOrders(root, { dev = false, onNewCount, onOrders } = {}) {
   R('list').addEventListener('change', async e => {
     if (!('force' in e.target.dataset) || !e.target.value) return;
     const id = e.target.closest('.order-card').dataset.id;
-    try { await store.updateOrder(id, { status: e.target.value }); toast('상태를 바꿨어요.'); } catch (err) { toast(errText(err), 'error'); }
+    try {
+      if (e.target.value === 'cancelled') { if (await cancelWithReason(id)) toast('취소했어요.'); e.target.value = ''; return; }
+      await store.updateOrder(id, { status: e.target.value }); toast('상태를 바꿨어요.');
+    } catch (err) { toast(errText(err), 'error'); }
   });
   R('list').addEventListener('click', async e => {
     const cardEl = e.target.closest('.order-card');
@@ -166,8 +185,11 @@ export function mountOrders(root, { dev = false, onNewCount, onOrders } = {}) {
     const btn = e.target.closest('button');
     if (!btn) { if (e.target.tagName !== 'SELECT') render(); return; }
     try {
-      if (btn.dataset.set) {
-        if (btn.dataset.set === 'cancelled' && !confirm('이 주문을 취소할까요?')) return;
+      if (btn.dataset.set === 'cancelled') {
+        btn.disabled = true;
+        if (await cancelWithReason(id)) toast(`#${st.orders.find(o => o.id === id)?.number} 취소했어요. 주문자에게 알림이 가요.`);
+        btn.disabled = false;
+      } else if (btn.dataset.set) {
         btn.disabled = true;
         await store.updateOrder(id, { status: btn.dataset.set });
         const num = st.orders.find(o => o.id === id)?.number;
@@ -612,6 +634,7 @@ export function mountWalkup(root) {
         // 물품을 안 고른 줄은 지우고, 나머지 줄을 기록됨으로 잠근다
         rows = rows.filter(r => r.group !== g || filled.includes(r));
         groupRows(g).forEach(r => { r.saved = true; r.number = res.number; });
+        if (res.milestoneDiscount) toast(`#${res.number} ${lead.student.trim()}: ${res.seq}번째 주문이라 ${won(res.milestoneDiscount)} 할인! 받을 돈 ${won(res.total)}`, 'good');
         ok++;
       } catch (e) { toast(errText(e), 'error'); }
     }
