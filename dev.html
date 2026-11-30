@@ -30,6 +30,7 @@
     <nav class="tabs" id="nav">
       <button class="tab active" data-tab="logs">로그인 기록</button>
       <button class="tab" data-tab="comments">댓글 <span id="cmtNew" class="count hidden"></span></button>
+      <button class="tab" data-tab="daily">매일 사진 <span id="dailyNew" class="count hidden"></span></button>
       <button class="tab" data-tab="users">사용자·권한</button>
       <button class="tab" data-tab="orders">주문</button>
       <button class="tab" data-tab="walkup">현장 주문</button>
@@ -79,6 +80,19 @@
           <tbody id="cmtRows"></tbody>
         </table></div>
         <p class="muted" id="cmtCount"></p>
+      </section>
+
+      <section id="tab-daily" class="hidden">
+        <p class="muted">학생들이 매일 사진 페이지(about/daily.html)에 올린 사진이에요. 학교 구글 계정으로 로그인해야 올릴 수 있어서 이메일은 실제로 올린 사람 거예요. 이름은 올린 사람이 직접 적은 거예요. 지우면 그 사진에 달린 댓글도 같이 지워지고, 되돌릴 수 없어요.</p>
+        <div class="toolbar row-wrap">
+          <input type="search" id="dailySearch" placeholder="이름, 이메일, 설명 검색">
+          <label class="check"><input type="checkbox" id="dailyNotify" checked> 새 사진 알림 (소리 + 알림)</label>
+        </div>
+        <div class="table-wrap"><table class="table">
+          <thead><tr><th>시간</th><th>사진</th><th>이름</th><th>이메일 (올린 계정)</th><th>설명</th><th></th></tr></thead>
+          <tbody id="dailyRows"></tbody>
+        </table></div>
+        <p class="muted" id="dailyCount"></p>
       </section>
 
       <section id="tab-users" class="hidden">
