@@ -566,3 +566,24 @@ td.c-name .same-person { text-align: left; padding-left: 18px; }
 .cmt-text { min-width: 220px; white-space: pre-wrap; word-break: break-word; }
 .nowrap { white-space: nowrap; }
 .check { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+
+/* 쿠폰함, 할인 줄, 취소 이유 */
+.discounts { list-style: none; margin: 8px 0 0; padding: 8px 0 0; border-top: 1px dashed var(--line, #d5dcef); font-size: 13px; color: var(--ink-2); }
+.discounts li { display: flex; justify-content: space-between; gap: 8px; padding: 1px 0; }
+.discounts li:not(:first-child) span:last-child { color: var(--mint); font-weight: 700; }
+.summary .sum-coupon span:last-child { color: var(--mint); font-weight: 700; }
+.cancel-reason { margin: 8px 0 0; padding: 8px 10px; border-radius: var(--r-sm, 8px); background: var(--pop-soft, #fde8e8); color: #8d1d1f; font-size: 13px; }
+.milestone-msg { margin: 10px 0 0; padding: 10px 12px; border-radius: var(--r-sm, 8px); background: var(--bulb-soft, #fff3c4); color: #5a4300; font-size: 14px; }
+.small-note { font-size: 12px; line-height: 1.6; }
+.coupon-pick .radio b { margin-left: 4px; color: var(--mint); }
+.coupon-pick .radio.disabled { opacity: .5; }
+#couponList { display: grid; gap: 10px; padding: 12px 0 90px; }
+.coupon { display: flex; align-items: stretch; border-radius: 14px; overflow: hidden; background: #fff; box-shadow: 0 1px 0 var(--line, #d5dcef), 0 0 0 1px var(--line, #d5dcef) inset; }
+.coupon-amount { display: flex; align-items: center; justify-content: center; min-width: 96px; padding: 14px 10px; background: var(--ink); color: var(--bulb); font-family: 'Black Han Sans', sans-serif; font-size: 22px; border-right: 2px dashed var(--paper); }
+.coupon-body { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; font-size: 13px; color: var(--ink-2); }
+.coupon-body strong { font-size: 15px; color: var(--ink); }
+.coupon-state { margin-top: 4px; font-weight: 700; color: var(--blue); }
+.coupon.used { opacity: .55; }
+.coupon.used .coupon-amount { background: #8a94ad; color: #fff; }
+.coupon.used .coupon-state { color: var(--ink-2); }
+.discount-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; color: var(--ink-2); }
