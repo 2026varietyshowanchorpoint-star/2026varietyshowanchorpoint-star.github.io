@@ -264,3 +264,27 @@ body.no-scroll { overflow: hidden; }
 .verse { margin: 0 0 1.5rem; padding: 1.6rem 1.4rem; text-align: center; border-left: 0; }
 .verse p { margin: 0; font-size: clamp(1.1rem, 2.4vw, 1.4rem); line-height: 1.8; font-weight: 600; word-break: keep-all; }
 .verse cite { display: block; margin-top: .8rem; font-style: normal; font-size: .95rem; opacity: .7; }
+
+/* ---------- 매일 사진: 패들렛 ---------- */
+.upload-bar { max-width: 760px; margin: 0 auto clamp(24px,4vw,36px); background: var(--off-white); border: 1px solid var(--card-border); border-radius: var(--radius); padding: 18px 20px; box-shadow: 0 10px 28px rgba(10,25,70,.08); text-align: center; }
+.upload-note { font-size: .82rem; color: var(--text-soft); margin-top: 8px; }
+.upload-btn, .upload-form button[type=submit] { font-family: var(--font-classic); font-weight: 500; background: var(--main); color: var(--white); border: none; border-radius: 999px; padding: 10px 24px; cursor: pointer; font-size: .95rem; }
+.upload-form button[type=submit]:disabled { opacity: .5; cursor: default; }
+.upload-form { display: grid; gap: 10px; text-align: left; }
+.upload-who { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; font-size: .86rem; color: var(--text-soft); }
+.upload-who button { background: none; border: none; color: var(--main); text-decoration: underline; cursor: pointer; font: inherit; }
+.upload-form input[type=text], .upload-form textarea { font: inherit; font-size: .9rem; color: var(--text-dark); border: 1px solid var(--card-border); border-radius: 8px; padding: 8px 10px; background: var(--white); width: 100%; }
+.upload-form textarea { resize: vertical; }
+.upload-form input[type=file] { font: inherit; font-size: .88rem; }
+.upload-preview { max-height: 220px; max-width: 100%; border-radius: 8px; display: block; }
+.upload-preview[hidden] { display: none; }
+.upload-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.wall { columns: 4 240px; column-gap: clamp(12px,1.8vw,18px); max-width: 1280px; margin: 0 auto; }
+.wall-card { break-inside: avoid; margin: 0 0 clamp(12px,1.8vw,18px); background: var(--off-white); border: 1px solid var(--card-border); border-radius: var(--radius); padding: 8px 8px 10px; box-shadow: 0 6px 18px rgba(10,25,70,.07); }
+.wall-card .pcard-img { aspect-ratio: auto; border: none; border-radius: 6px; }
+.wall-card .pcard-img img { height: auto; }
+.wall-card figcaption { display: block; margin-top: 8px; min-height: 0; }
+.wall-cap { font-size: .9rem; color: var(--text-dark); line-height: 1.6; }
+.wall-meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 6px; font-size: .76rem; color: var(--text-faint); }
+.wall-del { margin-top: 6px; background: none; border: none; padding: 0; color: #c0392b; font: inherit; font-size: .76rem; cursor: pointer; text-decoration: underline; }
+.wall-empty { column-span: all; text-align: center; }
