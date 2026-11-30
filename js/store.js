@@ -196,6 +196,9 @@ function makeDemoStore() {
     // 벌티 웹사이트 사진 댓글 (데모에서는 이 브라우저에만)
     watchComments(cb) { return watch(() => Object.values(db.comments || {}).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)), cb); },
     async deleteComment(id) { if (db.comments) delete db.comments[id]; save(); },
+    // 매일 사진 (학생이 about/daily.html에 올린 사진). 데모에서는 이 브라우저에만
+    watchDaily(cb) { return watch(() => Object.values(db.daily || {}).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)), cb); },
+    async deleteDaily(id) { if (db.daily) delete db.daily[id]; save(); },
     async setRole(uid, role) { if (role) db.users[uid].role = role; else delete db.users[uid].role; save(); },
     // 펀드 담당자 이메일 목록 (로그인하기 전에 미리 등록)
     watchStaff(cb) { return watch(() => (db.staff || []).slice(), cb); },
@@ -394,6 +397,14 @@ async function makeFirebaseStore() {
     // 벌티 웹사이트(about) 사진 댓글. 최신순. 지우기는 규칙상 펀드 담당·개발자만
     watchComments(cb, onErr) { return listOf(F.query(F.collection(fs, 'photo_comments'), F.orderBy('createdAt', 'desc'), F.limit(500)), cb, onErr); },
     async deleteComment(id) { await F.deleteDoc(F.doc(fs, 'photo_comments', id)); },
+    // 매일 사진 (학생이 about/daily.html에 올린 사진). 최신순
+    watchDaily(cb, onErr) { return listOf(F.query(F.collection(fs, 'daily_photos'), F.orderBy('createdAt', 'desc'), F.limit(500)), cb, onErr); },
+    // 사진을 지우면 그 사진에 달린 댓글도 같이 지운다
+    async deleteDaily(id) {
+      const s = await F.getDocs(F.query(F.collection(fs, 'photo_comments'), F.where('photoId', '==', 'daily/' + id)));
+      for (const d of s.docs) await F.deleteDoc(d.ref);
+      await F.deleteDoc(F.doc(fs, 'daily_photos', id));
+    },
     async setRole(uid, role) { await F.updateDoc(F.doc(fs, 'users', uid), { role: role ? role : F.deleteField() }); },
     watchStaff(cb) {
       return F.onSnapshot(F.doc(fs, 'meta', 'staff'), s => cb((s.exists() && s.data().emails) || []), e => { console.error(e); cb([]); });
