@@ -113,8 +113,15 @@ export const TEAMS = [
 ];
 
 // 학년별 내용. 7~12학년.
-// theme: 주제 / story: 무슨 내용인지 / cover: 학년 페이지 맨 위 큰 사진 (가로 사진)
-// leader: 학년 리더의 말 / student: 대표 학생의 말 (photo는 세로 프로필 사진)
+// 학년 페이지 순서: 학년 주제·대표 사진 > 무대 소개 > 등장인물 > 학년 역할 > 학년 리더 > 사진
+// 학년 페이지는 그 학년 학생들이 먼저 보이고, 학년 리더(윗학년)는 뒤쪽에 나온다.
+//
+// theme: 주제 / story: 무대 소개 (대략적인 시놉시스) / cover: 학년 페이지 맨 위 큰 사진 (가로 사진, 그 학년 사진)
+// characters: 등장인물. role(배역), name(맡은 학생), photo(세로 사진, 없어도 됨), desc(인물 소개나 대사). 누르면 desc가 나온다
+// parts: 학년 학생별 역할 (뮤지컬 파트 구분처럼). name(역할 이름, 예: 연기, 댄스, 소품), what(하는 일), members(이름은 쉼표로 구분)
+// leaders: 학년 리더. photo는 단체 사진(가로).
+//   people: 리더 한 명씩. name(이름), nick(닉네임, 이름 아래 작게 나온다), photo(단체 사진에서 얼굴만 자른 사진), text(한마디)
+//   이름을 누르면 얼굴 사진과 한마디가 뜬다. people을 비워 두면 팀 소개(TEAMS)의 학년 리더 명단이 이름만 나온다
 // photos: 연습 사진 모음. photo(파일)와 caption(사진 밑 설명). 개수 자유
 // 학부모들이 사진마다 댓글을 달 수 있다. 사진 파일 이름을 나중에 바꾸면 그 사진의 댓글은 안 보이게 된다
 function emptyGrade() {
@@ -122,8 +129,16 @@ function emptyGrade() {
     theme: '',
     story: '',
     cover: '',
-    leader: { name: '', text: '', photo: '' },
-    student: { name: '', text: '', photo: '' },
+    characters: [
+      { role: '', name: '', photo: '', desc: '' },
+      { role: '', name: '', photo: '', desc: '' },
+      { role: '', name: '', photo: '', desc: '' },
+    ],
+    parts: [
+      { name: '', what: '', members: '' },
+      { name: '', what: '', members: '' },
+    ],
+    leaders: { photo: '', people: [] },
     photos: [
       { photo: '', caption: '' },
       { photo: '', caption: '' },
@@ -145,9 +160,29 @@ const G = (grade, file) => {
   return '../images/학년사진/' + grade + '/' + name;
 };
 
+// 학년 리더 사진은 images/학년리더/<학년>/ 폴더에 png로 올린다.
+// 단체 사진은 '단체.png', 얼굴만 자른 사진은 '<이름>.png' 로 올리고, L(학년, '') 따옴표 안에 파일 이름을 적는다.
+// 예) L(7, '단체.png'), L(7, '구하영.png')
+const L = (grade, file) => {
+  const f = String(file || '').trim();
+  return f ? '../images/학년리더/' + grade + '/' + f : '';
+};
+
 export const GRADES = {
   7: {
     ...emptyGrade(),
+    leaders: {
+      photo: L(7, ''), // 학년 리더 단체 사진. 예) L(7, '단체.png')
+      people: [
+        { name: '구하영', nick: '', photo: L(7, ''), text: '' },
+        { name: '김수인', nick: '', photo: L(7, ''), text: '' },
+        { name: '김영서', nick: '', photo: L(7, ''), text: '' },
+        { name: '박하준', nick: '', photo: L(7, ''), text: '' },
+        { name: '송연우', nick: '', photo: L(7, ''), text: '' },
+        { name: '이성은', nick: '', photo: L(7, ''), text: '' },
+        { name: '전동준', nick: '', photo: L(7, ''), text: '' },
+      ],
+    },
     photos: [
       { photo: G(7, ''), caption: '' }, // 7_사진_1.png (숫자 1만 적어도 된다)
       { photo: G(7, ''), caption: '' }, // 7_사진_2.png
@@ -157,6 +192,18 @@ export const GRADES = {
   },
   8: {
     ...emptyGrade(),
+    leaders: {
+      photo: L(8, ''), // 학년 리더 단체 사진. 예) L(8, '단체.png')
+      people: [
+        { name: '김수현', nick: '', photo: L(8, ''), text: '' },
+        { name: '김찬양', nick: '', photo: L(8, ''), text: '' },
+        { name: '박주아', nick: '', photo: L(8, ''), text: '' },
+        { name: '박지호', nick: '', photo: L(8, ''), text: '' },
+        { name: '오가영', nick: '', photo: L(8, ''), text: '' },
+        { name: '오유민', nick: '', photo: L(8, ''), text: '' },
+        { name: '황태현', nick: '', photo: L(8, ''), text: '' },
+      ],
+    },
     photos: [
       { photo: G(8, ''), caption: '' }, // 8_사진_1.png (숫자 1만 적어도 된다)
       { photo: G(8, ''), caption: '' }, // 8_사진_2.png
@@ -166,6 +213,18 @@ export const GRADES = {
   },
   9: {
     ...emptyGrade(),
+    leaders: {
+      photo: L(9, ''), // 학년 리더 단체 사진. 예) L(9, '단체.png')
+      people: [
+        { name: '김라엘', nick: '', photo: L(9, ''), text: '' },
+        { name: '김지완', nick: '', photo: L(9, ''), text: '' },
+        { name: '박별', nick: '', photo: L(9, ''), text: '' },
+        { name: '박성민', nick: '', photo: L(9, ''), text: '' },
+        { name: '장하은', nick: '', photo: L(9, ''), text: '' },
+        { name: '최로아', nick: '', photo: L(9, ''), text: '' },
+        { name: '최주영', nick: '', photo: L(9, ''), text: '' },
+      ],
+    },
     photos: [
       { photo: G(9, ''), caption: '' }, // 9_사진_1.png (숫자 1만 적어도 된다)
       { photo: G(9, ''), caption: '' }, // 9_사진_2.png
@@ -175,6 +234,17 @@ export const GRADES = {
   },
   10: {
     ...emptyGrade(),
+    leaders: {
+      photo: L(10, ''), // 학년 리더 단체 사진. 예) L(10, '단체.png')
+      people: [
+        { name: '김은수', nick: '', photo: L(10, ''), text: '' },
+        { name: '데이사라', nick: '', photo: L(10, ''), text: '' },
+        { name: '이건희', nick: '', photo: L(10, ''), text: '' },
+        { name: '정다혜', nick: '', photo: L(10, ''), text: '' },
+        { name: '최고은', nick: '', photo: L(10, ''), text: '' },
+        { name: '한승수', nick: '', photo: L(10, ''), text: '' },
+      ],
+    },
     photos: [
       { photo: G(10, '스크린샷 2026-11-29 212448.png'), caption: '예시 사진' }, // 예시. 나중에 '1'로 바꾸기
       { photo: G(10, ''), caption: '' }, // 10_사진_2.png
@@ -184,6 +254,10 @@ export const GRADES = {
   },
   11: {
     ...emptyGrade(),
+    leaders: {
+      photo: L(11, ''), // 학년 리더 단체 사진. 예) L(11, '단체.png')
+      people: [],
+    },
     photos: [
       { photo: G(11, ''), caption: '' }, // 11_사진_1.png (숫자 1만 적어도 된다)
       { photo: G(11, ''), caption: '' }, // 11_사진_2.png
@@ -193,6 +267,10 @@ export const GRADES = {
   },
   12: {
     ...emptyGrade(),
+    leaders: {
+      photo: L(12, ''), // 학년 리더 단체 사진. 예) L(12, '단체.png')
+      people: [],
+    },
     photos: [
       { photo: G(12, ''), caption: '' }, // 12_사진_1.png (숫자 1만 적어도 된다)
       { photo: G(12, ''), caption: '' }, // 12_사진_2.png
@@ -205,13 +283,24 @@ export const GRADES = {
 // 매일 사진 (daily.html)은 학생들이 학교 구글 계정으로 로그인해서 직접 올린다 (패들렛처럼).
 // 누가 언제 무엇을 올렸는지는 개발자 화면(dev.html) '매일 사진' 탭에서 보고 지울 수 있다.
 
-// 내용을 채울 때는 위의 emptyGrade() 대신 이렇게 직접 쓰면 된다:
+// 내용을 채울 때는 이렇게 쓰면 된다:
 // 7: {
+//   ...emptyGrade(),
 //   theme: '우주 정거장',
 //   story: '7학년이 ...',
-//   cover: 'grade7-cover.png',
-//   leader: { name: '홍길동', text: '...', photo: 'grade7-leader.png' },
-//   student: { name: '김철수', text: '...', photo: 'grade7-student.png' },
+//   cover: G(7, '대표.png'),
+//   characters: [
+//     { role: '선장', name: '홍길동', photo: '', desc: '...' },
+//   ],
+//   parts: [
+//     { name: '연기', what: '대사 있는 배역', members: '홍길동, 김철수' },
+//   ],
+//   leaders: {
+//     photo: L(7, '단체.png'),
+//     people: [
+//       { name: '구하영', nick: '하영쌤', photo: L(7, '구하영.png'), text: '...' },
+//     ],
+//   },
 //   photos: [
 //     { photo: G(7, '1'), caption: '첫 연습' },
 //   ],
