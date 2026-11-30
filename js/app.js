@@ -79,14 +79,13 @@ $('#banners').addEventListener('click', async e => {
   try {
     if (act === 'resend') {
       await store.sendVerification();
-      if (DEMO) { state.user = store.user; renderBanners(); toast('인증 처리했어요.'); grantSignupCoupon(); }
+      if (DEMO) { state.user = store.user; renderBanners(); toast('인증 처리했어요.'); }
       else toast('인증 메일을 다시 보냈어요. 메일함을 확인하세요.');
     } else if (act === 'check') {
       await store.reloadUser();
       state.user = store.user;
       renderBanners();
       toast(state.user.emailVerified ? '인증됐어요!' : '아직 인증 전이에요. 메일 링크를 눌러 주세요.', state.user.emailVerified ? 'good' : 'error');
-      if (state.user.emailVerified) grantSignupCoupon();
     }
   } catch (err) { toast(errText(err), 'error'); }
 });
@@ -111,7 +110,6 @@ store.onAuth(async u => {
     unwatchOrders = store.watchMyOrders(u.uid, onOrders);
     // 이 계정(uid)에 붙은 쿠폰만 보여 준다. 계정을 지우고 다시 만들면 예전 쿠폰은 안 보인다
     if (u.email) unwatchCoupons = store.watchMyCoupons(u.email, l => { state.coupons = l.filter(c => c.uid === u.uid); renderCoupons(); }, e => console.error(e));
-    grantSignupCoupon();
     if (!PREVIEW && state.profile && !state.profile.student) setTimeout(() => { if (state.user === u && !document.querySelector('.modal-wrap')) openProfile(true); }, 800);
   }
   renderBanners();
@@ -488,17 +486,6 @@ function renderOrders() {
 
 /* ---------- 할인 표시, 취소 남은 시간, 쿠폰함 ---------- */
 
-// 가입 쿠폰: 학교 구글 계정은 로그인하자마자, 메일 가입은 인증 링크를 누른 뒤에 한 번만 받는다
-async function grantSignupCoupon() {
-  const u = state.user;
-  if (!u || !isSchoolEmail(u.email)) return;
-  try {
-    const got = await store.ensureSignupCoupon();
-    if (store.user && state.user && store.user.uid === state.user.uid && store.user.emailVerified !== state.user.emailVerified) { state.user = store.user; renderBanners(); }
-    if (got) toast(`가입 쿠폰 ${got.name} (${won(got.amount)} 할인)을 받았어요. 쿠폰함에서 확인하세요.`, 'good');
-  } catch (e) { console.error('가입 쿠폰', e); }
-}
-
 function discountLines(o) {
   const lines = [];
   if (o.couponDiscount) lines.push(`<li><span>쿠폰 (${esc(o.couponName || '쿠폰')})</span><span>-${won(o.couponDiscount)}</span></li>`);
@@ -538,9 +525,7 @@ function renderCoupons() {
     return;
   }
   if (!state.coupons.length) {
-    box.innerHTML = state.user.emailVerified === false
-      ? '<p class="empty">메일 인증을 마치면 가입 쿠폰(1,500원 할인)을 드려요.<br>위쪽 안내에서 인증 메일을 확인해 주세요.</p>'
-      : '<p class="empty">아직 쿠폰이 없어요.</p>';
+    box.innerHTML = '<p class="empty">아직 쿠폰이 없어요.<br>버라이어티 쇼 웹사이트의 보물찾기 이벤트 Salvage Operation을 완료하면 쿠폰을 받을 수 있어요.</p>';
     return;
   }
   const byOrder = Object.fromEntries(state.orders.map(o => [o.id, o]));

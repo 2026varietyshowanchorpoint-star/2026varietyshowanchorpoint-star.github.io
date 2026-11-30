@@ -295,8 +295,8 @@ function makeDemoStore() {
       save();
     },
     async setCouponUsed(id, used) { const c = (db.coupons || {})[id]; if (c) { Object.assign(c, used ? { used: true } : { used: false, orderId: '', usedAt: 0 }); save(); } },
-    // 가입 쿠폰: 인증된 학교 계정이면 한 이메일에 한 번만 자동으로 준다
-    async ensureSignupCoupon() {
+    // 보물찾기(Salvage Operation) 쿠폰 받기: 인증된 학교 계정이면 한 이메일에 한 번만
+    async claimSalvageCoupon() {
       const u = authUser;
       if (!u || !u.email || !u.emailVerified || !isSchoolEmail(u.email)) return null;
       const e = u.email.toLowerCase(); const k = COUPON_KINDS.salvage; const id = couponIdFor('salvage', e);
@@ -447,10 +447,12 @@ async function makeFirebaseStore() {
       }
       return current;
     },
-    // 가입 쿠폰: 인증된 학교 계정(구글은 바로, 메일 가입은 인증 링크를 누른 뒤)에 한 이메일당 한 번만 자동으로 준다.
-    // 쿠폰 문서 id가 이메일이라, 계정을 지우고 다시 가입해도 같은 이메일로는 다시 안 나간다.
+    // 보물찾기(Salvage Operation) 쿠폰 받기. 이벤트를 다 찾은 사람이 누르면 부른다 (자동으로 주지 않는다).
+    // 인증된 학교 계정(구글은 바로, 메일 가입은 인증 링크를 누른 뒤)만, 한 이메일당 한 번만 받는다.
+    // 쿠폰 문서 id가 이메일이라, 계정을 지우고 다시 가입해도 같은 이메일로는 다시 못 받는다.
     // 쿠폰에는 그때 계정 uid가 적혀서, 새로 만든 계정에는 예전 쿠폰이 보이지 않는다.
-    async ensureSignupCoupon() {
+    // 규칙에서 meta/event.salvageOpen 이 true 일 때만 만들 수 있다 (이벤트 열기 전엔 막혀 있다)
+    async claimSalvageCoupon() {
       let u = current;
       if (!u || !u.email || !isSchoolEmail(u.email)) return null;
       if (!u.emailVerified) {
