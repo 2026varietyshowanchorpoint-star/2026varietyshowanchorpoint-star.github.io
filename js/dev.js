@@ -14,24 +14,25 @@ const METHOD = { google: '구글', email: '이메일', demo: '데모' };
 const PAGE = { order: '학생 주문', fund: '펀드', dev: '개발자' };
 const ROLE = { '': '일반', fund: '펀드 담당' };
 
-const st = { logs: [], users: [], staff: [], comments: [], seenComments: null, newComments: 0, ordersPanel: null };
+const st = { logs: [], users: [], staff: [], comments: [], seenComments: null, newComments: 0, daily: [], seenDaily: null, newDaily: 0, ordersPanel: null };
 let mounted = [];
 
 if (DEMO) $('#banners').innerHTML = `<div class="banner warn">${PREVIEW ? '미리보기 모드예요. 로그인 없이 열리고, 기록은 이 브라우저 안에만 남아요.' : '데모 모드예요. 기록은 이 브라우저 안에만 남아요.'}</div>`;
 
 tabs($('#nav'), {
-  logs: $('#tab-logs'), comments: $('#tab-comments'), users: $('#tab-users'), orders: $('#tab-orders'), walkup: $('#tab-walkup'), menu: $('#tab-menu'),
+  logs: $('#tab-logs'), comments: $('#tab-comments'), daily: $('#tab-daily'), users: $('#tab-users'), orders: $('#tab-orders'), walkup: $('#tab-walkup'), menu: $('#tab-menu'),
   accounting: $('#tab-accounting'), stats: $('#tab-stats'), settings: $('#tab-settings'), system: $('#tab-system'),
 }, name => {
   if (name === 'stats' && st.ordersPanel) renderStats($('#tab-stats'), st.ordersPanel.orders);
   if (name === 'comments') { st.newComments = 0; renderCommentBadge(); }
+  if (name === 'daily') { st.newDaily = 0; renderDailyBadge(); }
 });
 
 $('#outBtn').onclick = () => store.signOut().then(() => toast('로그아웃했어요.'));
 
 store.onAuth(u => {
   mounted.forEach(m => m.unsub && m.unsub());
-  mounted = []; st.ordersPanel = null; st.seenComments = null; st.newComments = 0;
+  mounted = []; st.ordersPanel = null; st.seenComments = null; st.newComments = 0; st.seenDaily = null; st.newDaily = 0;
   $('#outBtn').classList.toggle('hidden', !u || PREVIEW);
   $('#app').classList.add('hidden');
   $('#gate').classList.remove('hidden');
@@ -64,6 +65,7 @@ store.onAuth(u => {
     { unsub: store.watchUsers(l => { st.users = l; renderUsers(); }) },
     { unsub: store.watchStaff(l => { st.staff = l; renderStaff(); renderUsers(); }) },
     { unsub: store.watchComments(onComments, e => toast('댓글을 불러오지 못했어요: ' + errText(e), 'error')) },
+    { unsub: store.watchDaily(onDaily, e => toast('매일 사진을 불러오지 못했어요: ' + errText(e), 'error')) },
   );
   askNotify();
 });
@@ -81,6 +83,8 @@ function commentLink(page) {
   return g ? `about/${g[1]}.html` : 'about/';
 }
 function commentPhoto(photoId) {
+  const post = st.daily.find(d => 'daily/' + d.id === photoId);
+  if (post) return `<img class="cmt-thumb" src="${esc(post.image)}" alt="" loading="lazy">`;
   const file = String(photoId || '').split('/').slice(1).join('/');
   if (!file) return '';
   const url = /^(https?:)?\/\//.test(file) || file.startsWith('/') ? file : file.startsWith('../') ? `about/${file}` : `about/img/${file}`;
@@ -135,6 +139,62 @@ $('#cmtRows').addEventListener('click', async e => {
   const c = st.comments.find(x => x.id === id);
   if (!confirm(`이 댓글을 지울까요? 되돌릴 수 없어요.\n\n${c ? `${c.name || '익명'}: ${c.text}` : ''}`)) return;
   try { await store.deleteComment(id); toast('댓글을 지웠어요.'); } catch (err) { toast(errText(err), 'error'); }
+});
+
+/* ---------- 매일 사진 (학생이 about/daily.html에 올린 사진) ---------- */
+
+function renderDailyBadge() {
+  const b = $('#dailyNew');
+  b.textContent = st.newDaily;
+  b.classList.toggle('hidden', !st.newDaily);
+}
+function onDaily(list) {
+  st.daily = list;
+  const ids = new Set(list.map(d => d.id));
+  if (st.seenDaily) {
+    const added = list.filter(d => !st.seenDaily.has(d.id));
+    if (added.length) {
+      if ($('#tab-daily').classList.contains('hidden')) st.newDaily += added.length;
+      const first = added[0];
+      const line = `${first.name || first.email} (${first.email}): ${String(first.caption || '설명 없음').slice(0, 60)}`;
+      toast(added.length > 1 ? `새 사진 ${added.length}장. ${line}` : `새 사진. ${line}`);
+      if ($('#dailyNotify').checked) { beep(); notify('매일 사진에 새 사진', line); }
+    }
+  }
+  st.seenDaily = ids;
+  renderDailyBadge();
+  renderDaily();
+  renderComments(); // 댓글 표의 사진 칸도 다시 그린다
+}
+function renderDaily() {
+  const q = $('#dailySearch').value.trim().toLowerCase();
+  const list = st.daily.filter(d => !q || [d.name, d.email, d.caption].join(' ').toLowerCase().includes(q));
+  $('#dailyRows').innerHTML = list.length ? list.map(d => `
+    <tr>
+      <td class="nowrap">${esc(timeText(d.createdAt))}</td>
+      <td><a href="#" data-open-daily="${esc(d.id)}" title="크게 보기"><img class="cmt-thumb" src="${esc(d.image)}" alt="" loading="lazy"></a></td>
+      <td class="nowrap">${esc(d.name || '')}</td>
+      <td class="nowrap">${esc(d.email || '')}</td>
+      <td class="cmt-text">${d.caption ? esc(d.caption) : '<span class="muted">없음</span>'}</td>
+      <td><button class="btn ghost small danger" data-del-daily="${esc(d.id)}">삭제</button></td>
+    </tr>`).join('') : '<tr><td colspan="6" class="muted">올라온 사진이 없어요.</td></tr>';
+  $('#dailyCount').textContent = `전체 ${st.daily.length}장${list.length !== st.daily.length ? `, 보이는 것 ${list.length}장` : ''}`;
+}
+$('#dailySearch').addEventListener('input', renderDaily);
+$('#dailyRows').addEventListener('click', async e => {
+  const open = e.target.closest('[data-open-daily]');
+  if (open) {
+    e.preventDefault();
+    const d = st.daily.find(x => x.id === open.dataset.openDaily);
+    const w = d && window.open('', '_blank');
+    if (w) w.document.write(`<title>${esc(d.name || '사진')}</title><body style="margin:0;background:#111;display:flex;justify-content:center"><img src="${esc(d.image)}" style="max-width:100%;max-height:100vh"></body>`);
+    return;
+  }
+  const id = e.target.closest('[data-del-daily]')?.dataset.delDaily;
+  if (!id) return;
+  const d = st.daily.find(x => x.id === id);
+  if (!confirm(`이 사진을 지울까요? 사진에 달린 댓글도 같이 지워지고, 되돌릴 수 없어요.\n\n올린 사람: ${d ? `${d.name} (${d.email})` : ''}`)) return;
+  try { await store.deleteDaily(id); toast('사진을 지웠어요.'); } catch (err) { toast(errText(err), 'error'); }
 });
 
 /* ---------- 로그인 기록 ---------- */
