@@ -40,8 +40,50 @@ export const WORDS = {
   '한동대학교 효암 채플': 'Hyoam Chapel, Handong Global University',
 };
 
+// 학생 이름 영어 표기. ENG를 누르면 번역기 대신 이 이름이 나온다.
+// 여기 없는 이름은 번역기가 옮겨서 틀릴 수 있다. 새 이름은 '한국 이름': '영어 이름' 으로 한 줄씩 넣으면 된다.
+export const NAMES = {
+  '구하영': 'Trinity-Grace Hayoung Koo',
+  '김지완': 'Jiwan Kim',
+  '남진후': 'Jinhoo Nam',
+  '데이사라': 'Sarah Dey',
+  '박예하': 'Yeha Park',
+  '박하온': 'Haon Park',
+  '이해인': 'Haein Lee',
+  '임사랑': 'Sarang Lim',
+  '장우성': 'Woosung Jang',
+  '이재휼': 'LEE JAE-HUEL JONAH',
+  '김강현': 'Kanghyeon Kim',
+  '김서희': 'Seohee Kim',
+  '김수아': 'Sua Kim',
+  '김은수': 'Eunsu Kim',
+  '박별': 'Byul Park',
+  '박성민': 'Seongmin Park',
+  '박지수': 'Jisu Park',
+  '이성은': 'Sungeun Lee',
+  '장하은': 'Haeun Jang',
+  '정하은': 'Haun Jeong',
+  '최로아': 'Roah Choi',
+  '한서현': 'Seohyun Han',
+  '김라엘': 'Lael Kim',
+  '김수현': 'Suhyun Kim',
+  '김수흔': 'Suheun Kim',
+  '박주아': 'Jua Park',
+  '송연우': 'Yeonu Song',
+  '최고은': 'Koeun Choi',
+  '최주영': 'Jooyoung Choi',
+  '최하진': 'Hajin Choi',
+  '한승수': 'Seungsu Han',
+  '황태현': 'Taehyun Hwang',
+};
+// 긴 이름부터 바꿔야 '박별' 같은 짧은 이름이 다른 이름 일부를 먼저 바꾸지 않는다
+const NAME_RE = new RegExp('(^|[^가-힣])(' + Object.keys(NAMES).sort((a, b) => b.length - a.length).join('|') + ')(?![가-힣])', 'g');
+function swapNames(text) {
+  return text.replace(NAME_RE, (m, pre, name) => pre + NAMES[name]);
+}
+
 const LANG_KEY = 'bulti-lang';
-const CACHE_KEY = 'bulti-tr-en-v2';
+const CACHE_KEY = 'bulti-tr-en-v3';
 const HANGUL = /[가-힣]/;
 const ATTRS = ['placeholder', 'aria-label', 'alt', 'title'];
 
@@ -76,11 +118,13 @@ function limit(fn) {
 const pending = new Map();
 function toEnglish(text) {
   if (WORDS[text]) return Promise.resolve(WORDS[text]);
+  const swapped = swapNames(text);
+  if (!HANGUL.test(swapped)) return Promise.resolve(swapped);
   if (cache[text]) return Promise.resolve(cache[text]);
   if (pending.has(text)) return pending.get(text);
   const p = limit(async () => {
     // '벌티'는 번역기가 '벌(punishment)'로 옮겨서 미리 바꿔 둔다
-    const q = text.replace(/벌티/g, 'Variety Show');
+    const q = swapped.replace(/벌티/g, 'Variety Show');
     const url = 'https://translate.googleapis.com/translate_a/single?client=gtx&sl=ko&tl=en&dt=t&q=' + encodeURIComponent(q);
     const r = await fetch(url);
     if (!r.ok) throw new Error('translate ' + r.status);
@@ -98,6 +142,7 @@ function toEnglish(text) {
 // 'n학년' 같은 건 번역기 없이 바로 바꾼다
 function quick(text) {
   if (WORDS[text]) return WORDS[text];
+  if (NAMES[text]) return NAMES[text];
   let m = text.match(/^(\d+)학년$/);
   if (m) return 'Grade ' + m[1];
   m = text.match(/^(\d+)학년 리더$/);

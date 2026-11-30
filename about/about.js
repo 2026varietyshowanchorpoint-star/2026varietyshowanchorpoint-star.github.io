@@ -3,7 +3,7 @@ import {
   COMMENTS_ON, watchPage, addComment,
   DAILY_ON, watchUser, signInSchool, signOutSchool, watchDaily, addDailyPost, deleteMyPost,
 } from './comments.js?v=8';
-import { startTranslate } from './i18n.js?v=1';
+import { startTranslate } from './i18n.js?v=2';
 
 const GRADE_LIST = [7, 8, 9, 10, 11, 12];
 
