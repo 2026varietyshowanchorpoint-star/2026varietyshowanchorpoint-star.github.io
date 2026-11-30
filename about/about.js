@@ -1,5 +1,8 @@
-import { SHOW, VERSE, GREETING, HISTORY_INTRO, HISTORY, TEAMS, GRADES, DAILY } from './data.js?v=9';
-import { COMMENTS_ON, watchPage, addComment } from './comments.js?v=7';
+import { SHOW, VERSE, GREETING, HISTORY_INTRO, HISTORY, TEAMS, GRADES } from './data.js?v=10';
+import {
+  COMMENTS_ON, watchPage, addComment,
+  DAILY_ON, watchUser, signInSchool, signOutSchool, watchDaily, addDailyPost, deleteMyPost,
+} from './comments.js?v=8';
 
 const GRADE_LIST = [7, 8, 9, 10, 11, 12];
 
@@ -172,7 +175,7 @@ function renderHome() {
 
   <section id="grades">
     ${sectionTitle('학년별 무대')}
-    <p class="section-hint">학년을 누르면 주제와 볼거리, 리더들의 말을 볼 수 있어요</p>
+    <p class="section-hint">학년을 누르면 주제와 리더들의 말, 연습 사진을 볼 수 있어요</p>
     <div class="grade-grid">${grades}</div>
   </section>
 
@@ -186,13 +189,6 @@ function renderGrade(g) {
   const idx = GRADE_LIST.indexOf(g);
   const prev = GRADE_LIST[idx - 1], next = GRADE_LIST[idx + 1];
   const leaders = gradeLeaders(g);
-
-  const highlights = (d.highlights?.length ? d.highlights : [{}]).map((h, i) => `
-    <div class="stage-card">
-      <span class="stage-tag">볼거리 ${i + 1}</span>
-      ${text(h.title, '볼거리 이름', 'div', 'stage-title')}
-      ${text(h.desc, '이 볼거리에 대한 설명', 'div', 'stage-desc')}
-    </div>`).join('');
 
   const photos = (d.photos?.length ? d.photos : [{}])
     .map(p => `<div class="photo-scene">${photoCard(`grade-${g}`, p)}</div>`).join('');
@@ -212,7 +208,6 @@ function renderGrade(g) {
     <div class="history-body">
       ${text(d.story, '이 학년 무대가 어떤 내용인지 들어갈 자리', 'p', 'story')}
     </div>
-    <div class="stage-grid">${highlights}</div>
   </section>
 
   <section id="leaders">
@@ -265,34 +260,133 @@ function photoCard(page, p) {
     </figure>`;
 }
 
-// ---------- 매일 사진 페이지 ----------
-function renderDaily() {
-  const days = (DAILY || []).filter(d => has(d.date) || (d.photos || []).some(p => has(p.photo)));
-  const body = days.length ? days.map((d, i) => `
-    <section class="${i % 2 ? '' : 'alt'} day">
-      <h3 class="section-title">${esc(d.date || '')}</h3>
-      <div class="title-underline"></div>
-      ${has(d.title) ? `<p class="day-title">${lines(d.title)}</p>` : ''}
-      ${has(d.note) ? `<p class="day-note">${lines(d.note)}</p>` : ''}
-      <div class="photo-grid">
-        ${(d.photos || []).filter(p => has(p.photo)).map(p => photoCard('daily', p)).join('') || '<p class="blank">이날 사진 빈칸</p>'}
-      </div>
-    </section>`).join('') : `
-    <section class="alt">
-      <div class="history-body"><p class="blank">버라이어티 쇼 준비가 시작되면 여기에 매일 새 사진이 올라와요</p></div>
-    </section>`;
+// ---------- 매일 사진 페이지 (패들렛) ----------
+// 학생이 학교 구글 계정(@his.sc.kr)으로 로그인해서 직접 올린다. 보기와 댓글은 로그인 없이 누구나.
+// 누가 언제 무엇을 올렸는지는 개발자 화면(dev.html) '매일 사진' 탭에서 보고 지운다.
+let dailyUser = null;
+let dailyPosts = [];
+let dailyError = '';
 
+function dailyCard(p) {
+  const mine = dailyUser && p.uid === dailyUser.uid;
+  return `
+    <figure class="pcard wall-card" data-photo-id="daily/${esc(p.id)}" data-caption="${esc(p.caption || '')}">
+      <button class="pcard-img" type="button" aria-label="사진 크게 보고 댓글 달기">
+        <img src="${esc(p.image)}" alt="${esc(p.caption || '사진')}" loading="lazy">
+      </button>
+      <figcaption>
+        ${has(p.caption) ? `<p class="wall-cap">${lines(p.caption)}</p>` : ''}
+        <div class="wall-meta">
+          <span>${esc(p.name || '이름 없음')} &middot; ${timeText(p.createdAt)}</span>
+          ${COMMENTS_ON ? '<button class="pcard-chip" type="button">댓글 <b>0</b></button>' : ''}
+        </div>
+        ${mine ? `<button class="wall-del" type="button" data-del-post="${esc(p.id)}">내 사진 지우기</button>` : ''}
+      </figcaption>
+    </figure>`;
+}
+
+function renderWall() {
+  const wall = document.querySelector('.wall');
+  if (!wall) return;
+  if (dailyError) { wall.innerHTML = `<p class="blank wall-empty">${esc(dailyError)}</p>`; return; }
+  wall.innerHTML = dailyPosts.length ? dailyPosts.map(dailyCard).join('')
+    : '<p class="blank wall-empty">아직 올라온 사진이 없어요. 첫 사진을 올려 주세요.</p>';
+  updateChips();
+}
+
+function renderUploadBar() {
+  const bar = document.getElementById('uploadBar');
+  if (!bar) return;
+  if (!DAILY_ON) { bar.innerHTML = '<p class="upload-note">지금은 사진을 올릴 수 없어요.</p>'; return; }
+  if (!dailyUser) {
+    bar.innerHTML = `
+      <button class="upload-btn" type="button" id="dailyLogin">학교 구글 계정으로 로그인하고 사진 올리기</button>
+      <p class="upload-note">@his.sc.kr 학교 계정만 올릴 수 있어요. 올린 사람 이름과 이메일, 시간이 기록돼요.</p>
+      <p class="form-msg" id="dailyLoginMsg" role="status"></p>`;
+    return;
+  }
+  let savedName = dailyUser.displayName || '';
+  try { savedName = localStorage.getItem('bulti-daily-name') || savedName; } catch (e) { /* 무시 */ }
+  bar.innerHTML = `
+    <form class="upload-form" id="uploadForm" autocomplete="off">
+      <div class="upload-who"><span>${esc(dailyUser.email)} 계정으로 올려요</span><button type="button" id="dailyLogout">로그아웃</button></div>
+      <input type="file" name="file" accept="image/*" required aria-label="사진 고르기">
+      <img class="upload-preview" alt="" hidden>
+      <input type="text" name="name" maxlength="30" placeholder="이름 (예: 11학년 김OO)" value="${esc(savedName)}" aria-label="이름">
+      <textarea name="caption" maxlength="200" rows="2" placeholder="사진 설명 (안 써도 돼요)" aria-label="사진 설명"></textarea>
+      <div class="upload-actions"><span class="form-msg" role="status"></span><button type="submit">사진 올리기</button></div>
+    </form>`;
+}
+
+function renderDaily() {
   document.body.innerHTML = `
-  ${header('daily')}
-  <section id="home" class="hero grade-hero">
-    <p class="hero-kicker">${esc(SHOW.title)}</p>
-    <h1 class="grade-title">매일 사진</h1>
-    <p class="hero-when">준비하는 동안 날마다 새 사진이 올라와요. 사진을 누르면 크게 보고 댓글을 남길 수 있어요.</p>
-  </section>
-  ${body}
-  ${footer()}`;
+${header('daily')}
+<section id="home" class="hero grade-hero">
+  <p class="hero-kicker">${esc(SHOW.title)}</p>
+  <h1 class="grade-title">매일 사진</h1>
+  <p class="hero-when">벌티를 준비하면서 찍은 사진을 누구나 올릴 수 있어요. 사진을 누르면 크게 보고 댓글을 남길 수 있어요.</p>
+</section>
+<section class="alt">
+  <div class="upload-bar" id="uploadBar"></div>
+  <div class="wall"><p class="blank wall-empty">사진을 불러오는 중이에요</p></div>
+</section>
+${footer()}`;
   document.title = `매일 사진 · ${SHOW.title}`;
   startComments('daily');
+  renderUploadBar();
+  if (!DAILY_ON) { dailyPosts = []; renderWall(); return; }
+
+  watchUser(u => { dailyUser = u; renderUploadBar(); renderWall(); }).catch(err => console.error(err));
+  watchDaily(list => { dailyError = ''; dailyPosts = list; renderWall(); }, err => {
+    console.error(err); dailyError = '사진을 불러오지 못했어요. 잠시 뒤 새로고침해 주세요.'; renderWall();
+  }).catch(err => { console.error(err); dailyError = '사진을 불러오지 못했어요.'; renderWall(); });
+
+  document.addEventListener('click', async e => {
+    if (e.target.closest('#dailyLogin')) {
+      const msg = document.getElementById('dailyLoginMsg');
+      msg.textContent = '';
+      try { await signInSchool(); } catch (err) { console.error(err); msg.textContent = err.message || '로그인하지 못했어요.'; }
+      return;
+    }
+    if (e.target.closest('#dailyLogout')) { signOutSchool().catch(err => console.error(err)); return; }
+    const del = e.target.closest('[data-del-post]');
+    if (del) {
+      if (!confirm('내가 올린 이 사진을 지울까요? 되돌릴 수 없어요.')) return;
+      try { await deleteMyPost(del.dataset.delPost); } catch (err) { console.error(err); alert('사진을 지우지 못했어요.'); }
+    }
+  });
+  // 고른 사진 미리 보기
+  document.addEventListener('change', e => {
+    if (e.target.name !== 'file' || !e.target.closest('#uploadForm')) return;
+    const prev = document.querySelector('.upload-preview');
+    const f = e.target.files[0];
+    if (prev.src) URL.revokeObjectURL(prev.src);
+    if (f) { prev.src = URL.createObjectURL(f); prev.hidden = false; } else { prev.hidden = true; prev.removeAttribute('src'); }
+  });
+  document.addEventListener('submit', async e => {
+    const form = e.target.closest('#uploadForm');
+    if (!form) return;
+    e.preventDefault();
+    const msg = form.querySelector('.form-msg');
+    const btn = form.querySelector('button[type=submit]');
+    const file = form.elements.file.files[0];
+    const name = form.elements.name.value.trim();
+    if (!file) { msg.textContent = '올릴 사진을 골라 주세요'; return; }
+    if (!name) { msg.textContent = '이름을 적어 주세요'; form.elements.name.focus(); return; }
+    btn.disabled = true; msg.textContent = '사진을 올리는 중...';
+    try {
+      await addDailyPost({ file, name, caption: form.elements.caption.value.trim() });
+      try { localStorage.setItem('bulti-daily-name', name); } catch (e2) { /* 무시 */ }
+      form.reset();
+      form.elements.name.value = name;
+      const prev = form.querySelector('.upload-preview');
+      prev.hidden = true; prev.removeAttribute('src');
+      msg.textContent = '사진을 올렸어요';
+    } catch (err) {
+      console.error(err);
+      msg.textContent = err.message && !/permission|insufficient|firebase/i.test(err.message) ? err.message : '사진을 올리지 못했어요. 잠시 뒤 다시 해 주세요.';
+    } finally { btn.disabled = false; }
+  });
 }
 
 // ---------- 사진 보기 + 댓글 창 ----------
@@ -350,7 +444,7 @@ function renderViewerComments() {
 function openViewer(card) {
   const v = document.getElementById('viewer');
   viewerId = card.dataset.photoId;
-  v.querySelector('.viewer-photo img').src = card.dataset.src;
+  v.querySelector('.viewer-photo img').src = card.dataset.src || card.querySelector('img')?.src || '';
   v.querySelector('.viewer-photo img').alt = card.dataset.caption || '사진';
   const cap = v.querySelector('.viewer-caption');
   cap.textContent = card.dataset.caption || '';
