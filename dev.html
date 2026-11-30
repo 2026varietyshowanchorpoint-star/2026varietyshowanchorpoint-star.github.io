@@ -101,15 +101,24 @@
         <div class="card">
           <h3>보물찾기 쿠폰</h3>
           <p class="muted">Salvage Operation Ticket (1,500원 할인, 2,000원 이상 주문). 보물찾기 이벤트를 완료한 사람만 받아요. 가입만으로는 나가지 않아요. 인증된 학교 계정(구글 로그인 또는 메일 인증을 마친 계정)만, 한 이메일에 한 번뿐이라 Firebase에서 계정을 지우고 다시 가입해도 다시 못 받고, 예전 쿠폰·주문도 새 계정에는 안 보여요. 다시 받을 수 있게 하려면 아래 목록에서 그 쿠폰을 지우세요.</p>
-          <p class="muted">직접 주기: 한 번이라도 로그인한 계정에만 줄 수 있어요.</p>
-          <form id="cpnForm" class="staff-form">
-            <input type="email" id="cpnEmail" placeholder="학교 메일 (아이디@his.sc.kr)" required>
+        </div>
+        <div class="card">
+          <h3>쿠폰 직접 주기</h3>
+          <p class="muted">금액을 정해서 여러 사람에게, 한 사람에게 여러 장도 줄 수 있어요. 이메일은 쉼표나 줄바꿈으로 나눠 적으세요. 한 번이라도 로그인한 계정에만 줄 수 있어요. 주문 한 번에 쿠폰은 한 장만 쓸 수 있어요.</p>
+          <form id="cpnForm" class="form cpn-form">
+            <label>받는 사람 이메일<textarea id="cpnEmails" rows="2" placeholder="아이디@his.sc.kr, 아이디2@his.sc.kr" required></textarea></label>
+            <div class="cpn-grid">
+              <label>할인 금액 (원)<input type="number" id="cpnAmount" min="100" max="100000" step="100" value="1500" required></label>
+              <label>최소 주문 금액 (원, 0이면 조건 없음)<input type="number" id="cpnMin" min="0" max="1000000" step="100" value="0"></label>
+              <label>한 사람당 장수<input type="number" id="cpnCount" min="1" max="20" value="1" required></label>
+            </div>
+            <label>쿠폰 이름<input id="cpnName" maxlength="40" placeholder="특별 할인 쿠폰"></label>
             <button class="btn primary" type="submit">쿠폰 주기</button>
           </form>
         </div>
         <input type="search" id="cpnSearch" placeholder="이메일 검색">
         <div class="table-wrap"><table class="table">
-          <thead><tr><th>받은 시간</th><th>이메일</th><th>쿠폰</th><th>상태</th><th>쓴 주문</th><th></th></tr></thead>
+          <thead><tr><th>받은 시간</th><th>이메일</th><th>쿠폰</th><th>최소 주문</th><th>상태</th><th>쓴 주문</th><th></th></tr></thead>
           <tbody id="cpnRows"></tbody>
         </table></div>
       </section>
