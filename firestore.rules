@@ -72,11 +72,75 @@ service cloud.firestore {
       allow write: if isDev();
     }
 
-    // 주문 번호 카운터: 1씩만 올릴 수 있다 (개발자는 자유롭게)
+    // ---------- 주문 번호, 순번 할인, 쿠폰에서 같이 쓰는 함수 ----------
+    function counterPath() { return /databases/$(db)/documents/meta/counter; }
+    function orderPath(oid) { return /databases/$(db)/documents/orders/$(oid); }
+    function couponPath(cid) { return /databases/$(db)/documents/coupons/$(cid); }
+    function myEmail() { return request.auth.token.email.lower(); }
+
+    // 주문 번호 카운터 { n: 주문 번호, valid: 취소 안 된 주문 수, awarded: 할인 준 순번, last: 방금 바꾼 주문 id }
+    //   주문할 때: n, valid 를 1씩 올리고 그 주문을 같이 만든다 (할인 순번이면 awarded 에 하나 추가)
+    //   취소할 때: valid 만 1 내리고 그 주문을 같이 '취소됨'으로 바꾼다
+    function counterPlaced() {
+      let o = resource.data;
+      let nw = request.resource.data;
+      return nw.n == o.n + 1 && nw.valid == o.get('valid', 0) + 1
+        && !exists(orderPath(nw.last)) && existsAfter(orderPath(nw.last))
+        && (nw.get('awarded', []) == o.get('awarded', []) || nw.get('awarded', []) == o.get('awarded', []).concat([nw.valid]));
+    }
+    function counterCancelled() {
+      let o = resource.data;
+      let nw = request.resource.data;
+      return nw.n == o.n && nw.valid == o.get('valid', 0) - 1
+        && nw.get('awarded', []) == o.get('awarded', [])
+        && exists(orderPath(nw.last))
+        && 'seq' in get(orderPath(nw.last)).data
+        && get(orderPath(nw.last)).data.status != 'cancelled'
+        && getAfter(orderPath(nw.last)).data.status == 'cancelled';
+    }
+    // 순번이 있는 주문을 취소하면 카운터의 valid 가 같이 1 내려가야 한다
+    function countFollowsCancel(oid) {
+      return !('seq' in resource.data)
+        || (getAfter(counterPath()).data.last == oid
+            && getAfter(counterPath()).data.valid == get(counterPath()).data.get('valid', 0) - 1);
+    }
+
     match /meta/counter {
       allow read: if signedIn();
-      allow create: if isDev() || (signedIn() && request.resource.data.n == 1);
-      allow update: if isDev() || (signedIn() && request.resource.data.n == resource.data.n + 1);
+      allow create: if isDev() || (signedIn() && request.resource.data.n == 1 && request.resource.data.valid == 1
+        && existsAfter(orderPath(request.resource.data.last)));
+      allow update: if isDev() || (signedIn() && (counterPlaced() || counterCancelled()));
+    }
+
+    // 쿠폰 { kind, email, name, amount, minTotal, used, orderId }. 문서 id는 '<종류>__<이메일>'
+    //   주인(같은 이메일로 로그인한 사람)은 자기 쿠폰만 보고, 주문할 때 '사용함'으로만 바꿀 수 있다
+    //   담당자 취소 때 돌려주는 건 펀드 담당·개발자만. 만들기·지우기는 지금은 개발자만
+    match /coupons/{cid} {
+      allow read: if isFund() || (signedIn() && resource.data.email == myEmail());
+      allow create, delete: if isDev();
+      allow update: if isFund()
+        || (schoolUser() && resource.data.email == myEmail()
+            && resource.data.used == false && request.resource.data.used == true
+            && changed().hasOnly(['used', 'orderId', 'usedAt'])
+            && getAfter(orderPath(request.resource.data.orderId)).data.coupon == cid);
+    }
+    // 주문에 쓴 쿠폰이 진짜 내 것이고, 안 쓴 것이었고, 이 주문에서 '사용함'이 됐는지
+    function couponOk(d, oid) {
+      let before = get(couponPath(d.coupon)).data;
+      let after = getAfter(couponPath(d.coupon)).data;
+      return before.used == false && before.email == myEmail()
+        && after.used == true && after.orderId == oid
+        && d.couponDiscount == before.amount && d.subtotal >= before.get('minTotal', 0);
+    }
+    function discountsOk(d, oid) {
+      return d.subtotal is number && d.subtotal >= 0
+        && ((d.coupon == '' && d.couponDiscount == 0) || (d.coupon != '' && couponOk(d, oid)))
+        && (d.milestoneDiscount == 0
+            || (d.milestoneDiscount == 5000 && d.seq % 50 == 0
+                && !(d.seq in get(counterPath()).data.get('awarded', []))
+                && d.seq in getAfter(counterPath()).data.get('awarded', [])))
+        && ((d.subtotal - d.couponDiscount - d.milestoneDiscount >= 0 && d.total == d.subtotal - d.couponDiscount - d.milestoneDiscount)
+            || (d.subtotal - d.couponDiscount - d.milestoneDiscount < 0 && d.total == 0));
     }
 
     match /orders/{id} {
@@ -85,6 +149,10 @@ service cloud.firestore {
       // 본인 이름으로, '접수됨' 상태로만 만들 수 있다
       allow create: if isDev() || (schoolUser()
         && request.resource.data.uid == request.auth.uid
+        && request.resource.data.number == getAfter(counterPath()).data.n
+        && request.resource.data.seq == getAfter(counterPath()).data.valid
+        && getAfter(counterPath()).data.last == id
+        && discountsOk(request.resource.data, id)
         && request.resource.data.status == 'pending'
         && request.resource.data.paid == false
         && request.resource.data.items is list
@@ -98,13 +166,24 @@ service cloud.firestore {
         && request.resource.data.location.size() <= 60
         && request.resource.data.note.size() <= 300);
 
-      // 개발자는 무엇이든, 펀드 담당은 상태와 입금 확인만, 주문자는 '접수됨'일 때 취소만
+      // 개발자는 무엇이든.
+      // 펀드 담당: 상태와 입금 확인만. 취소할 땐 이유를 꼭 적고, 한 번 취소한 주문은 되살리지 않는다
+      // 주문자: '접수됨'이고 주문 후 3분 안일 때만 취소
       allow update: if isDev()
-        || (isFund() && changed().hasOnly(['status', 'paid', 'updatedAt']))
+        || (isFund() && changed().hasOnly(['status', 'paid', 'updatedAt', 'cancelReason', 'cancelledBy'])
+            && (resource.data.status != 'cancelled' || request.resource.data.status == 'cancelled')
+            && (request.resource.data.status != 'cancelled' || resource.data.status == 'cancelled'
+                || (request.resource.data.get('cancelReason', '') is string
+                    && request.resource.data.get('cancelReason', '').size() > 0
+                    && request.resource.data.get('cancelReason', '').size() <= 200
+                    && countFollowsCancel(id))))
         || (signedIn() && resource.data.uid == request.auth.uid
             && resource.data.status == 'pending'
             && request.resource.data.status == 'cancelled'
-            && changed().hasOnly(['status', 'updatedAt']));
+            && request.resource.data.get('cancelledBy', '') == 'buyer'
+            && request.time < resource.data.createdAt + duration.value(3, 'm')
+            && changed().hasOnly(['status', 'updatedAt', 'cancelledBy'])
+            && countFollowsCancel(id));
 
       allow delete: if isDev();
     }

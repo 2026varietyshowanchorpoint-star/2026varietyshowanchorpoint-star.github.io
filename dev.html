@@ -31,6 +31,7 @@
       <button class="tab active" data-tab="logs">로그인 기록</button>
       <button class="tab" data-tab="comments">댓글 <span id="cmtNew" class="count hidden"></span></button>
       <button class="tab" data-tab="daily">매일 사진 <span id="dailyNew" class="count hidden"></span></button>
+      <button class="tab" data-tab="coupons">쿠폰</button>
       <button class="tab" data-tab="users">사용자·권한</button>
       <button class="tab" data-tab="orders">주문</button>
       <button class="tab" data-tab="walkup">현장 주문</button>
@@ -93,6 +94,23 @@
           <tbody id="dailyRows"></tbody>
         </table></div>
         <p class="muted" id="dailyCount"></p>
+      </section>
+
+      <section id="tab-coupons" class="hidden">
+        <div id="cpnStats" class="stat-grid"></div>
+        <div class="card">
+          <h3>쿠폰 직접 주기</h3>
+          <p class="muted">Salvage Operation Ticket (1,500원 할인, 2,000원 이상 주문). 한 이메일에 한 장만 줄 수 있어요. 이벤트가 열리면 학생이 학교 구글 계정으로 직접 받게 돼요. 테스트나 예외 상황에 쓰세요.</p>
+          <form id="cpnForm" class="staff-form">
+            <input type="email" id="cpnEmail" placeholder="학교 메일 (아이디@his.sc.kr)" required>
+            <button class="btn primary" type="submit">쿠폰 주기</button>
+          </form>
+        </div>
+        <input type="search" id="cpnSearch" placeholder="이메일 검색">
+        <div class="table-wrap"><table class="table">
+          <thead><tr><th>받은 시간</th><th>이메일</th><th>쿠폰</th><th>상태</th><th>쓴 주문</th><th></th></tr></thead>
+          <tbody id="cpnRows"></tbody>
+        </table></div>
       </section>
 
       <section id="tab-users" class="hidden">
