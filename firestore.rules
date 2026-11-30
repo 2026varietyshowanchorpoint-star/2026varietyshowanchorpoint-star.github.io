@@ -60,6 +60,12 @@ service cloud.firestore {
       allow write: if isFund();
     }
 
+    // 보물찾기 이벤트 열림 여부 { salvageOpen }. 누구나 읽고 개발자만 바꾼다
+    match /meta/event {
+      allow read: if true;
+      allow write: if isDev();
+    }
+
     // 주문 받기 스위치와 공지
     match /meta/settings {
       allow read: if true;
@@ -113,8 +119,9 @@ service cloud.firestore {
     }
 
     // 쿠폰 { kind, email, uid, name, amount, minTotal, used, orderId }. 문서 id는 '<종류>__<이메일>'
-    //   가입 쿠폰: 인증된 학교 계정이 자기 이메일 쿠폰을 한 번만 만들 수 있다 (이미 있으면 못 만든다.
-    //   계정을 지우고 다시 가입해도 같은 이메일 문서가 남아 있어서 다시 못 받는다)
+    //   보물찾기 쿠폰: 이벤트가 열려 있을 때(meta/event.salvageOpen == true) 인증된 학교 계정이
+    //   자기 이메일 쿠폰을 한 번만 만들 수 있다 (이미 있으면 못 만든다. 계정을 지우고 다시 가입해도
+    //   같은 이메일 문서가 남아 있어서 다시 못 받는다). 가입만으로는 쿠폰이 나가지 않는다
     //   주인(같은 이메일 + 같은 uid)만 자기 쿠폰을 쓰고, 주문할 때 '사용함'으로만 바꿀 수 있다
     //   담당자 취소 때 돌려주는 건 펀드 담당·개발자만. 지우기는 개발자만
     match /coupons/{cid} {
@@ -122,6 +129,7 @@ service cloud.firestore {
       allow delete: if isDev();
       allow create: if isDev()
         || (schoolUser() && request.auth.token.email_verified == true
+            && get(/databases/$(db)/documents/meta/event).data.get('salvageOpen', false) == true
             && cid == 'salvage__' + myEmail()
             && request.resource.data.keys().hasOnly(['kind', 'email', 'uid', 'name', 'amount', 'minTotal', 'used', 'orderId', 'createdAt'])
             && request.resource.data.kind == 'salvage'
