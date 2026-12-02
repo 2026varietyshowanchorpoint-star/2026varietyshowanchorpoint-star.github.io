@@ -7,7 +7,7 @@ import {
   openModal, closeModal, registerSW, forgotHelp, STATUS, STATUS_FLOW, STATUS_MESSAGE, PAYMENT, CATEGORY,
   bankAccount, roomOptions, cleanRooms, etaFor, etaText, clockText, orderTarget, orderName,
 } from './ui.js?v=3';
-import { startTour, maybeStartTour } from './tour.js?v=2';
+import { startTour, maybeStartTour } from './tour.js?v=3';
 
 setPage('order');
 registerSW();
