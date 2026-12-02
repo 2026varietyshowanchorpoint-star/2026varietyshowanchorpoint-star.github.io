@@ -653,3 +653,45 @@ td.c-name .same-person { text-align: left; padding-left: 18px; }
 .tour-text { margin: 0; font-size: 14.5px; line-height: 1.65; color: var(--ink); }
 .tour-btns { display: flex; align-items: center; gap: 6px; margin-top: 14px; }
 .tour-spacer { flex: 1; }
+
+/* 예상 시간 (구매자에게는 주문 번호 대신) */
+.eta-now { margin: 0 0 0 auto; font-size: 13px; font-weight: 600; display: flex; flex-direction: column; align-items: flex-end; text-align: right; line-height: 1.35; }
+.eta-now b { font-size: 15px; font-weight: 800; margin-left: 4px; }
+.eta-why { display: block; font-size: 12px; font-weight: 500; color: var(--muted); }
+.eta-line { margin: 8px 0 0; padding: 8px 10px; border-radius: var(--r-sm); background: var(--blue-soft); color: var(--ink); font-size: 14px; }
+.eta-line b { font-size: 16px; }
+.stub-word { font-family: var(--display); font-weight: 400; font-size: 20px; line-height: 1.15; color: var(--bulb); }
+.stub-min { font-size: 32px; }
+.stub-min small { font-size: 15px; margin-left: 1px; }
+.order-card.st-ready .stub-word, .order-card.st-done .stub-word, .order-card.st-cancelled .stub-word { color: #fff; }
+.ticket-num.eta-big { font-size: 56px; }
+.ticket-sub { margin-top: 6px; font-size: 14px; font-weight: 700; }
+
+/* 담당자: 예상 시간 알리기 */
+.open-bar { flex-wrap: wrap; }
+.open-eta { font-style: normal; font-weight: 600; font-size: 13px; flex: 1 1 260px; }
+.open-eta b { font-weight: 800; }
+.open-bar .open-eta::before { content: none; }
+.open-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+.form fieldset.eta-pick { grid-template-columns: repeat(4, 1fr); }
+.form fieldset.eta-pick .radio { padding: 9px 4px; }
+
+/* 특별한 순서 주문 축하 창: 아래에서 물방울이 올라온다 */
+.celebrate { position: relative; overflow: hidden; text-align: center; padding: 26px 8px 18px; margin: -6px -4px 4px; border-radius: 18px;
+  background: linear-gradient(180deg, var(--ink) 0%, #0F5470 70%, var(--blue) 100%); color: #fff; }
+.celebrate-kicker { margin: 0; font-size: 13px; font-weight: 800; color: var(--bulb); letter-spacing: .04em; }
+.celebrate h2 { margin: 8px 0 6px; font-size: 24px; font-weight: 800; line-height: 1.3; }
+.celebrate h2 b { display: block; font-family: var(--display); font-weight: 400; font-size: 58px; line-height: 1.05; color: var(--bulb); animation: pop .5s cubic-bezier(.2,1.4,.4,1); }
+@keyframes pop { from { transform: scale(.4); opacity: 0; } }
+.celebrate-text { margin: 0; font-size: 16px; font-weight: 700; }
+.celebrate-sum { display: inline-flex; flex-direction: column; gap: 2px; margin-top: 14px; padding: 10px 18px; border-radius: 12px; background: #ffffff1f; font-size: 13px; }
+.celebrate-sum strong { font-size: 18px; }
+.celebrate .small-note { color: #d6eef3; }
+.celebrate > :not(.bubbles) { position: relative; }
+.bubbles { position: absolute; inset: 0; pointer-events: none; }
+.bubbles i {
+  position: absolute; bottom: -20px; left: calc(var(--i) * 7.2% + 2%); width: calc(6px + var(--i) % 4 * 4px); aspect-ratio: 1;
+  border-radius: 50%; border: 1.5px solid #ffffff99; background: #ffffff1a;
+  animation: rise calc(2.4s + var(--i) % 5 * .5s) ease-in calc(var(--i) * .13s) 2 both;
+}
+@keyframes rise { to { transform: translateY(-340px) translateX(calc((var(--i) % 3 - 1) * 14px)); opacity: 0; } }
