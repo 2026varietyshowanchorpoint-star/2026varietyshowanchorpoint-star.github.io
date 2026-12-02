@@ -514,7 +514,7 @@ function renderOrders() {
     <article class="order-card ticket-card st-${esc(o.status)}">
       <div class="stub">
         ${stubEta(o)}
-        ${badge(o.status)}
+        ${['done', 'cancelled'].includes(o.status) ? '' : badge(o.status)}
       </div>
       <div class="ticket-main">
         <header><span class="pay-tag">${esc(PAYMENT[o.payment] || o.payment)}</span><span class="time">${timeText(o.createdAt)}</span></header>
