@@ -695,3 +695,11 @@ td.c-name .same-person { text-align: left; padding-left: 18px; }
   animation: rise calc(2.4s + var(--i) % 5 * .5s) ease-in calc(var(--i) * .13s) 2 both;
 }
 @keyframes rise { to { transform: translateY(-340px) translateX(calc((var(--i) % 3 - 1) * 14px)); opacity: 0; } }
+
+/* 주문 화면에서 버라이어티 쇼 웹사이트로 */
+.tv-link {
+  display: inline-block; margin-top: 10px; padding: 7px 16px; border-radius: 99px;
+  border: 1.5px solid var(--blue); color: var(--blue); background: var(--card);
+  font-size: 13px; font-weight: 800; text-decoration: none;
+}
+.tv-link:hover { background: var(--blue); color: #fff; }
