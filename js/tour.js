@@ -1,7 +1,7 @@
 // 처음 온 사람에게 보여 주는 사용법 안내 (주문 화면).
 // 화면의 버튼 하나씩 밝게 비추고 설명을 붙인다. 언제든 '건너뛰기'로 끌 수 있고,
 // 위쪽 '사용법' 버튼을 누르면 다시 볼 수 있다. 한 번 보거나 건너뛰면 이 브라우저에서는 다시 저절로 안 뜬다.
-import { $, esc } from './ui.js?v=2';
+import { $, esc } from './ui.js?v=3';
 
 const SEEN_KEY = 'fund-tour-seen-v1';
 
@@ -17,6 +17,11 @@ const STEPS = [
     text: '+를 누르면 하나씩 담겨요. 여러 개를 살 땐 숫자 칸을 눌러 개수를 바로 적어도 돼요.',
   },
   {
+    target: () => $('#etaNow'),
+    title: '예상 시간',
+    text: '지금 주문하면 얼마나 걸리는지 여기 나와요. 주문이 많이 밀려 있으면 길어지고, 펀드 담당자가 시간을 따로 알려 주기도 해요.',
+  },
+  {
     target: () => $('#cartBar'),
     peek: '#cartBar',
     title: '장바구니',
@@ -29,7 +34,7 @@ const STEPS = [
   {
     target: () => document.querySelector('.tab[data-tab=orders]'),
     title: '내 주문',
-    text: '주문 번호와 지금 상태(접수됨, 만드는 중, 배달 중)가 여기 나와요. 주문하고 3분 안에는 직접 취소할 수 있고, 취소한 주문은 기록을 지울 수 있어요.',
+    text: '언제쯤 나오는지(예상 시간)와 지금 상태(접수됨, 만드는 중, 배달 중)가 여기 나와요. 주문하고 3분 안에는 직접 취소할 수 있고, 취소한 주문은 기록을 지울 수 있어요.',
   },
   {
     target: () => document.querySelector('.tab[data-tab=coupons]'),

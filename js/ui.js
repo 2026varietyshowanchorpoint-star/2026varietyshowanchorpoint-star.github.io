@@ -166,6 +166,49 @@ export function roomOptions(rooms, selected = '') {
   }).join('')}</optgroup>`).join('');
 }
 
+// ---------- 예상 시간 ----------
+// 구매자에게는 주문 번호 대신 예상 시간을 보여 준다.
+// 자동: 펀드 화면이 '지금 만들 주문 수'를 settings.queue에 적어 두고, 그 수로 계산한다 (쌓이면 길게, 없으면 짧게).
+// 담당자가 직접 정하면(settings.eta) 그 시간이 먼저다. 6시간이 지나면 다시 자동으로 돌아간다.
+const ETA_TTL = 6 * 60 * 60 * 1000;
+const QUEUE_TTL = 2 * 60 * 60 * 1000;
+export const ETA_STEPS = [5, 10, 15, 20, 30, 45, 60];
+export function staffEta(settings) {
+  const e = settings && settings.eta;
+  return e && Number(e.minutes) > 0 && Date.now() - (Number(e.at) || 0) < ETA_TTL ? e : null;
+}
+export function autoEtaMinutes(queue, pickup) {
+  const q = queue && Date.now() - (Number(queue.at) || 0) < QUEUE_TTL ? queue : {};
+  let m = 5 + 3 * (Number(q.orders) || 0) + Math.ceil((Number(q.items) || 0) / 6);
+  if (!pickup) m += 5; // 배달 가는 시간
+  return Math.min(90, Math.max(5, Math.ceil(m / 5) * 5));
+}
+// { minutes, reason, staff }
+export function etaFor(settings, pickup) {
+  const s = staffEta(settings);
+  if (s) return { minutes: Math.round(Number(s.minutes)), reason: s.reason || '', staff: true };
+  return { minutes: autoEtaMinutes(settings && settings.queue, pickup), reason: '', staff: false };
+}
+export function etaText(min) {
+  min = Math.max(1, Math.round(min));
+  return min >= 60 ? `약 ${Math.floor(min / 60)}시간${min % 60 ? ` ${min % 60}분` : ''}` : `약 ${min}분`;
+}
+export function clockText(ms) {
+  const d = new Date(ms);
+  return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+// 주문 하나의 목표 시각: 담당자가 알려 준 시각이 있으면 그것, 없으면 주문 시각 + 예상 분
+export function orderTarget(o) {
+  if (o.etaAt) return Number(o.etaAt);
+  return (Number(o.createdAt) || Date.now()) + (Number(o.etaMin) || 15) * 60000;
+}
+// 구매자 화면에서 주문을 부르는 이름 (번호 대신): '붕어빵 외 2개'
+export function orderName(o) {
+  const items = (o && o.items) || [];
+  if (!items.length) return '주문';
+  return items.length > 1 ? `${items[0].name} 외 ${items.length - 1}개` : items[0].name;
+}
+
 export function registerSW() {
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     navigator.serviceWorker.register('sw.js').catch(() => {});

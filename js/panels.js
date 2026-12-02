@@ -3,7 +3,7 @@
 import { SHOP } from './config.js';
 import { store } from './store.js';
 import { MENU_IMAGES, menuImage } from './menu-images.js';
-import { $, $$, won, esc, forgotHelp, openModal, closeModal, timeText, badge, toast, errText, notify, beep, STATUS, PAYMENT, WALKUP_PAY, CATEGORY, DAYS, cleanRooms, roomLabel } from './ui.js?v=2';
+import { $, $$, won, esc, forgotHelp, openModal, closeModal, timeText, badge, toast, errText, notify, beep, STATUS, PAYMENT, WALKUP_PAY, CATEGORY, DAYS, cleanRooms, roomLabel, ETA_STEPS, staffEta, autoEtaMinutes, etaText, clockText } from './ui.js?v=3';
 
 /* ---------- 로그인 화면 (펀드/개발자 공통) ---------- */
 
@@ -65,6 +65,35 @@ const NEXT = {
   ready: [['done', '전달 완료']],
   done: [], cancelled: [], // 취소한 주문은 되살리지 않는다 (순번 할인 숫자가 꼬인다)
 };
+
+// 예상 시간 알리기 창. 분을 고르고 이유를 적는다. onAuto가 있으면 '자동으로 돌리기' 버튼이 생긴다
+function openEtaModal({ title, intro, minutes = 15, reason = '', onSave, onAuto }) {
+  const m = openModal(`
+    <h2>${esc(title)}</h2>
+    <p class="muted">${esc(intro)}</p>
+    <form class="form" id="etaForm">
+      <fieldset class="eta-pick">
+        <legend>걸리는 시간</legend>
+        ${ETA_STEPS.map(n => `<label class="radio"><input type="radio" name="pick" value="${n}" ${n === minutes ? 'checked' : ''}>${n}분</label>`).join('')}
+      </fieldset>
+      <label>직접 적기 (분)<input name="custom" type="number" inputmode="numeric" min="1" max="240" placeholder="예: 25" value="${ETA_STEPS.includes(minutes) ? '' : esc(minutes)}"></label>
+      <label>이유 (학생 화면에 같이 보여요)<input name="reason" maxlength="80" value="${esc(reason)}" placeholder="예: 주문이 밀려 있어요, 재료를 다시 사 오는 중이에요"></label>
+      <button class="btn primary wide" type="submit">학생에게 알리기</button>
+    </form>
+    ${onAuto ? '<button class="btn wide" id="etaAuto">자동 계산으로 돌리기</button>' : ''}
+    <button class="btn ghost wide" id="etaClose">닫기</button>`);
+  $('input[name=custom]', m).addEventListener('input', e => { if (e.target.value) $$('input[name=pick]', m).forEach(r => (r.checked = false)); });
+  $$('input[name=pick]', m).forEach(r => r.addEventListener('change', () => ($('input[name=custom]', m).value = '')));
+  $('#etaForm', m).onsubmit = async ev => {
+    ev.preventDefault();
+    const f = new FormData(ev.target);
+    const min = Math.round(Number(f.get('custom')) || Number(f.get('pick')) || 0);
+    if (!(min >= 1 && min <= 240)) return toast('시간을 1분에서 240분 사이로 골라 주세요.', 'error');
+    try { await onSave(min, String(f.get('reason') || '').trim().slice(0, 80)); closeModal(); } catch (err) { toast(errText(err), 'error'); }
+  };
+  if (onAuto) $('#etaAuto', m).onclick = async () => { try { await onAuto(); closeModal(); } catch (err) { toast(errText(err), 'error'); } };
+  $('#etaClose', m).onclick = closeModal;
+}
 
 // dev: true면 아무 상태로나 바꾸기, 주문 삭제가 추가된다
 export function mountOrders(root, { dev = false, onNewCount, onOrders } = {}) {
@@ -132,12 +161,14 @@ export function mountOrders(root, { dev = false, onNewCount, onOrders } = {}) {
           ${o.milestoneDiscount ? `<span class="badge badge-purple">${esc(o.seq)}번째 주문 -${won(o.milestoneDiscount)}</span>` : ''}
         </div>` : ''}
         ${o.status === 'cancelled' ? `<p class="cancel-reason">${o.cancelledBy === 'buyer' ? '주문자가 직접 취소' : `담당자 취소${o.cancelReason ? `: ${esc(o.cancelReason)}` : ''}`}</p>` : ''}
+        ${o.etaAt && ['pending', 'making', 'delivering'].includes(o.status) ? `<p class="eta-line">학생에게 <b>${clockText(o.etaAt)}</b>쯤이라고 알림${o.etaNote ? `<span class="eta-why">${esc(o.etaNote)}</span>` : ''}</p>` : ''}
         <div class="actions">
           ${(NEXT[o.status] || []).filter(([s]) => o.source === 'walkup' ? true : !(o.pickup && s === 'delivering') && !(o.pickup === false && s === 'ready')).map(([s, label]) => `<button class="btn primary small" data-set="${s}">${label}</button>`).join('')}
           ${o.payment === 'transfer' && o.status !== 'cancelled'
             ? `<button class="btn small ${o.paid ? 'good' : ''}" data-paid="${o.paid ? 0 : 1}">${o.paid ? '입금 확인됨' : '입금 확인'}</button>` : ''}
           ${o.payment === 'credit' && o.status !== 'cancelled'
             ? `<button class="btn small ${o.paid ? 'good' : ''}" data-paid="${o.paid ? 0 : 1}">${o.paid ? '외상 받음' : '외상 받기'}</button>` : ''}
+          ${['pending', 'making', 'delivering'].includes(o.status) ? '<button class="btn small" data-eta>시간 알리기</button>' : ''}
           ${!['done', 'cancelled'].includes(o.status) ? '<button class="btn ghost small" data-set="cancelled">취소</button>' : ''}
           ${dev ? `<select class="small-select" data-force aria-label="상태 강제 변경">
               <option value="">상태 강제 변경</option>
@@ -217,6 +248,18 @@ export function mountOrders(root, { dev = false, onNewCount, onOrders } = {}) {
         }
       } else if (btn.dataset.paid) {
         await store.updateOrder(id, { paid: btn.dataset.paid === '1' });
+      } else if ('eta' in btn.dataset) {
+        const o = st.orders.find(x => x.id === id);
+        const left = o.etaAt ? Math.max(1, Math.round((o.etaAt - Date.now()) / 60000)) : 15;
+        openEtaModal({
+          title: `#${o.number} ${o.student} 예상 시간`,
+          intro: '지금부터 몇 분 뒤에 나오거나 도착하는지 골라 주세요. 이 학생 화면의 예상 시간이 바뀌고 알림이 가요.',
+          minutes: left, reason: o.etaNote || '',
+          onSave: async (min, reason) => {
+            await store.updateOrder(id, { etaAt: Date.now() + min * 60000, etaNote: reason });
+            toast(`#${o.number} 학생에게 ${min}분 뒤라고 알렸어요.`);
+          },
+        });
       } else if ('del' in btn.dataset) {
         const o = st.orders.find(x => x.id === id);
         if (!confirm(o && o.status === 'cancelled' ? `#${o.number} 취소된 주문 기록을 지울까요? 되돌릴 수 없어요.` : '주문을 완전히 지울까요? 되돌릴 수 없어요.')) return;
@@ -228,15 +271,52 @@ export function mountOrders(root, { dev = false, onNewCount, onOrders } = {}) {
 
   // 주문 받기 스위치: 주문판 맨 위에서 바로 켜고 끈다
   let open = true;
+  let settings = {};
   const renderOpen = () => {
+    const se = staffEta(settings);
+    const etaHtml = se
+      ? `학생 화면 예상 시간: <b>${etaText(se.minutes)}</b> (직접 정함${se.reason ? `, ${esc(se.reason)}` : ''})`
+      : `학생 화면 예상 시간: <b>${etaText(autoEtaMinutes(queueNow(), true))}</b> (자동, 지금 만들 주문 ${queueNow().orders}개)`;
     R('open').className = 'open-bar ' + (open ? 'on' : 'off');
     R('open').innerHTML = `<span>${open ? '학생 주문을 받는 중이에요' : '학생 주문이 막혀 있어요'}</span>
-      <button class="btn small" data-toggle-open>${open ? '주문 마감하기' : '주문 다시 받기'}</button>`;
+      <em class="open-eta">${etaHtml}</em>
+      <div class="open-btns">
+        <button class="btn small" data-eta-all>예상 시간 알리기</button>
+        <button class="btn small" data-toggle-open>${open ? '주문 마감하기' : '주문 다시 받기'}</button>
+      </div>`;
+  };
+  // 지금 만들 주문 수 (접수됨 + 만드는 중). 학생 화면 자동 예상 시간에 쓴다
+  const queueNow = () => {
+    const act = st.orders.filter(o => ['pending', 'making'].includes(o.status));
+    return { orders: act.length, items: act.reduce((n, o) => n + (o.items || []).reduce((a, i) => a + (Number(i.qty) || 0), 0), 0) };
+  };
+  // 값이 바뀌었거나 10분이 지났을 때만 settings.queue를 고친다 (펀드 화면이 여러 개 열려 있어도 같은 값)
+  let queueTimer = null;
+  const publishQueue = () => {
+    clearTimeout(queueTimer);
+    queueTimer = setTimeout(() => {
+      const q = queueNow(), old = settings.queue || {};
+      if (old.orders === q.orders && old.items === q.items && Date.now() - (old.at || 0) < 10 * 60 * 1000) return;
+      store.updateSettings({ queue: { ...q, at: Date.now() } }).catch(() => {});
+    }, 1500);
   };
   let lastReady = [];
-  const unsubSettings = store.watchSettings(s => { open = (s && s.open) ?? SHOP.defaultOpen; open = open !== false; lastReady = (s && s.ready) || []; renderOpen(); });
+  const unsubSettings = store.watchSettings(s => { settings = s || {}; open = settings.open ?? SHOP.defaultOpen; open = open !== false; lastReady = settings.ready || []; renderOpen(); });
+  const queueTick = setInterval(publishQueue, 5 * 60 * 1000);
   const ageTimer = setInterval(() => render(), 30000); // 경과 시간 갱신
   R('open').addEventListener('click', async e => {
+    if (e.target.closest('[data-eta-all]')) {
+      const se = staffEta(settings);
+      openEtaModal({
+        title: '학생 화면 예상 시간',
+        intro: '지금 주문하면 얼마나 걸리는지 모든 학생 화면에 보여요. 6시간이 지나거나 자동으로 돌리면 다시 주문 수로 계산해요.',
+        minutes: se ? Number(se.minutes) : autoEtaMinutes(queueNow(), true),
+        reason: se ? se.reason || '' : '',
+        onSave: async (min, reason) => { await store.updateSettings({ eta: { minutes: min, reason, at: Date.now() } }); toast(`학생 화면 예상 시간을 ${min}분으로 바꿨어요.`); },
+        onAuto: async () => { await store.updateSettings({ eta: null }); toast('예상 시간을 다시 자동으로 계산해요.'); },
+      });
+      return;
+    }
     if (!e.target.closest('[data-toggle-open]')) return;
     if (open && !confirm('학생 주문을 마감할까요? 현장 주문 기록은 계속 할 수 있어요.')) return;
     try { await store.updateSettings({ open: !open }); toast(open ? '주문을 마감했어요.' : '주문을 다시 받아요.'); } catch (err) { toast(errText(err), 'error'); }
@@ -254,10 +334,12 @@ export function mountOrders(root, { dev = false, onNewCount, onOrders } = {}) {
     st.seen = new Set(list.map(o => o.id));
     st.orders = list;
     render();
+    renderOpen();
+    publishQueue();
     if (onOrders) onOrders(list);
   }, e => toast('주문을 불러오지 못했어요: ' + errText(e), 'error'));
 
-  const unsub = () => { unsubOrders(); unsubSettings && unsubSettings(); clearInterval(ageTimer); };
+  const unsub = () => { unsubOrders(); unsubSettings && unsubSettings(); clearInterval(ageTimer); clearInterval(queueTick); clearTimeout(queueTimer); };
   return { unsub, clearFresh() { st.fresh.clear(); render(); }, get orders() { return st.orders; } };
 }
 

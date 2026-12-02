@@ -1,13 +1,13 @@
 // 소비자용 화면
 import { SHOP } from './config.js';
 import { menuImage } from './menu-images.js';
-import { store, DEMO, PREVIEW, setPage, validEmail, inAppBrowser, isSchoolEmail, priceOrder, canBuyerCancel, CANCEL_WINDOW_MS, MILESTONE_EVERY, MILESTONE_DISCOUNT } from './store.js';
+import { store, DEMO, PREVIEW, setPage, validEmail, inAppBrowser, isSchoolEmail, priceOrder, canBuyerCancel, CANCEL_WINDOW_MS } from './store.js';
 import {
   $, $$, won, esc, timeText, badge, toast, errText, askNotify, notify,
   openModal, closeModal, registerSW, forgotHelp, STATUS, STATUS_FLOW, STATUS_MESSAGE, PAYMENT, CATEGORY,
-  bankAccount, roomOptions, cleanRooms,
-} from './ui.js?v=2';
-import { startTour, maybeStartTour } from './tour.js?v=1';
+  bankAccount, roomOptions, cleanRooms, etaFor, etaText, clockText, orderTarget, orderName,
+} from './ui.js?v=3';
+import { startTour, maybeStartTour } from './tour.js?v=2';
 
 setPage('order');
 registerSW();
@@ -20,6 +20,7 @@ const state = {
   orders: [],
   cart: loadCart(),     // { menuId: qty }
   lastStatus: null,     // 상태 변화 감지용 { orderId: status }
+  lastEta: {},          // 담당자가 알려 준 시간 변화 감지용 { orderId: etaAt }
   coupons: [],          // 내 쿠폰 (같은 이메일)
 };
 const MAX_QTY = 99; // 메뉴 하나에 담을 수 있는 최대 개수
@@ -68,11 +69,10 @@ function renderBanners() {
   const pill = $('#openPill');
   pill.textContent = isOpen() ? '주문 받는 중' : '주문 마감';
   pill.className = 'pill ' + (isOpen() ? 'open' : 'closed');
-  // 방금 나온 픽업 번호 (1시간 안에 나온 것만)
-  const ready = state.settings.ready || [];
-  const fresh = ready.length && Date.now() - (state.settings.readyAt || 0) < 60 * 60 * 1000;
-  $('#readyNums').classList.toggle('hidden', !fresh);
-  if (fresh) $('#readyNums').innerHTML = `<span>방금 나온 번호</span>${ready.map((n, i) => `<b class="${i === 0 ? 'latest' : ''}">${esc(n)}</b>`).join('')}`;
+  // 지금 주문하면 걸리는 시간 (구매자에게는 주문 번호를 안 보여 주고 시간만 보여 준다)
+  const eta = etaFor(state.settings, true);
+  $('#etaNow').classList.toggle('hidden', !isOpen());
+  $('#etaNow').innerHTML = `지금 주문하면 <b>${etaText(eta.minutes)}</b>${eta.reason ? `<span class="eta-why">${esc(eta.reason)}</span>` : ''}`;
 }
 const isOpen = () => (state.settings.open ?? SHOP.defaultOpen) !== false;
 
@@ -336,7 +336,8 @@ function openCheckout() {
       <div id="creditBox" class="bank hidden">지금은 안 내도 돼요. 나중에 펀드 담당자에게 현금으로 주거나 계좌로 보내 주세요.${SHOP.bankInfo ? `<br>${bankAccount()}` : ''}</div>
       <label id="changeBox" class="hidden">거스름돈이 필요하면 낼 금액을 적어 주세요<input name="cashGiven" type="number" min="0" step="100" placeholder="예: 10000"></label>
       <label>요청 사항<textarea name="note" rows="2" maxlength="300" placeholder="예: 붕어빵 팥 1개, 슈크림 2개로 나눠 주세요"></textarea></label>
-      <p class="muted small-note">주문 취소는 주문하고 <b>3분 안에만</b> 할 수 있어요. 3분이 지나면 펀드 담당자에게 말해 주세요.<br>취소 안 된 주문 기준 ${MILESTONE_EVERY}·${MILESTONE_EVERY * 2}·${MILESTONE_EVERY * 3}번째... 주문이면 ${won(MILESTONE_DISCOUNT)}이 자동으로 빠져요.</p>
+      <p class="eta-line" id="etaLine"></p>
+      <p class="muted small-note">주문 취소는 주문하고 <b>3분 안에만</b> 할 수 있어요. 3분이 지나면 펀드 담당자에게 말해 주세요.</p>
       <button class="btn primary wide" type="submit" id="placeBtn">${won(cartTotal())} 주문하기</button>
     </form>
     <button class="btn ghost wide" id="cancelBtn">닫기</button>`);
@@ -350,6 +351,8 @@ function openCheckout() {
     $('#bankBox', m).classList.toggle('hidden', pay !== 'transfer');
     $('#creditBox', m).classList.toggle('hidden', pay !== 'credit');
     $('#changeBox', m).classList.toggle('hidden', pay !== 'cash');
+    const eta = etaFor(state.settings, pickup);
+    $('#etaLine', m).innerHTML = `예상 시간 <b>${etaText(eta.minutes)}</b> ${pickup ? '뒤에 나와요' : '뒤에 도착해요'}${eta.reason ? `<span class="eta-why">펀드 담당자: ${esc(eta.reason)}</span>` : ''}`;
   };
   // 쿠폰을 고르면 할인과 낼 금액을 다시 보여 준다
   const syncCoupon = () => {
@@ -382,6 +385,7 @@ function openCheckout() {
       note: (f.get('note') || '').trim(),
       items: cartItems().map(({ id, name, price, qty }) => ({ id, name, price, qty })),
       total: cartTotal(),
+      etaMin: etaFor(state.settings, f.get('how') === 'pickup').minutes,
     };
     try {
       const coupon = $('input[name=coupon]:checked', m)?.value || '';
@@ -391,7 +395,10 @@ function openCheckout() {
       store.saveProfile(state.user.uid, keep).catch(() => {});
       state.profile = { ...state.profile, ...keep };
       state.cart = {}; saveCart(); renderMenu(); renderCart();
-      showDone(res.number, { ...order, ...res });
+      const done = { ...order, ...res, createdAt: Date.now() };
+      // 50번째 같은 특별한 순서면 먼저 축하 창을 띄운다 (미리 알려 주지 않는 깜짝 선물)
+      if (res.milestoneDiscount) showCelebrate(done, () => showDone(done));
+      else showDone(done);
     } catch (e) {
       toast('주문하지 못했어요: ' + errText(e), 'error');
       btn.disabled = false; btn.textContent = '다시 주문하기';
@@ -399,15 +406,34 @@ function openCheckout() {
   };
 }
 
-function showDone(number, order) {
+function showCelebrate(order, next) {
+  const m = openModal(`
+    <div class="celebrate">
+      <div class="bubbles" aria-hidden="true">${Array.from({ length: 14 }, (_, i) => `<i style="--i:${i}"></i>`).join('')}</div>
+      <p class="celebrate-kicker">깜짝 선물</p>
+      <h2><b>${esc(order.seq)}번째</b> 주문자입니다!</h2>
+      <p class="celebrate-text">축하드립니다. ${won(order.milestoneDiscount)} 할인해 드릴게요.</p>
+      <div class="celebrate-sum">
+        <span>상품 금액 ${won(order.subtotal)}</span>
+        <strong>낼 금액 ${won(order.total)}</strong>
+      </div>
+      ${order.subtotal - (order.couponDiscount || 0) < order.milestoneDiscount ? '<p class="muted small-note">주문 금액이 할인보다 적어서 0원이 됐어요. 남는 금액은 돌려드리지 않아요.</p>' : ''}
+    </div>
+    <button class="btn primary wide" id="yayBtn">고마워요</button>`);
+  $('#yayBtn', m).onclick = next;
+}
+
+function showDone(order) {
   const how = order.pickup ? '부스에서 픽업' : `${order.location}로 배달`;
+  const min = Math.max(1, Math.round((orderTarget(order) - Date.now()) / 60000));
   const m = openModal(`
     <div class="done">
       <h2>주문이 들어갔어요</h2>
       <div class="ticket ticket-big">
         <div class="ticket-head">
-          <span class="ticket-label">주문 번호</span>
-          <span class="ticket-num">${esc(number)}</span>
+          <span class="ticket-label">예상 시간</span>
+          <span class="ticket-num eta-big">${etaText(min)}</span>
+          <span class="ticket-sub">${clockText(orderTarget(order))}쯤 ${order.pickup ? '나와요' : '도착해요'}</span>
         </div>
         <div class="ticket-body">
           <ul class="ticket-items">${order.items.map(i => `<li><span>${esc(i.name)}</span><span>${esc(i.qty)}개</span></li>`).join('')}</ul>
@@ -416,11 +442,10 @@ function showDone(number, order) {
           <div class="ticket-pay">${esc(PAYMENT[order.payment])}</div>
         </div>
       </div>
-      ${order.milestoneDiscount ? `<p class="milestone-msg">축하해요! 취소 안 된 주문 중 <b>${esc(order.seq)}번째</b> 주문이라 ${won(order.milestoneDiscount)}을 할인했어요.</p>` : ''}
       <p class="muted">주문 취소는 3분 안에만 할 수 있어요.</p>
       ${order.payment === 'transfer' ? `<p class="bank">${SHOP.bankInfo ? `입금 계좌 ${bankAccount()}` : '계좌 정보는 담당자가 곧 안내할게요.'}</p>` : ''}
       ${order.payment === 'credit' ? `<p class="bank">외상이에요. 나중에 펀드 담당자에게 내거나 계좌로 보내 주세요.${SHOP.bankInfo ? `<br>${bankAccount()}` : ''}</p>` : ''}
-      <p class="muted">${order.pickup ? '음식이 나오면 알려 드릴게요. 부스에서 이 번호를 말해 주세요.' : '배달을 출발하면 알려 드릴게요.'}</p>
+      <p class="muted">${order.pickup ? '음식이 나오면 알려 드릴게요. 부스에서 학년 반 이름을 말해 주세요.' : '배달을 출발하면 알려 드릴게요.'} 주문이 많으면 시간이 바뀔 수 있어요.</p>
     </div>
     <button class="btn primary wide" id="okBtn">내 주문 보기</button>`);
   $('#okBtn', m).onclick = () => { closeModal(); showTab('orders'); };
@@ -437,13 +462,22 @@ function onOrders(list) {
       if (before && before !== o.status && STATUS_MESSAGE[o.status]) {
         if (o.status === 'cancelled' && o.cancelledBy === 'buyer') continue; // 내가 취소한 건 따로 알리지 않는다
         const msg = o.status === 'cancelled' && o.cancelReason
-          ? `#${o.number} 주문을 펀드 담당자가 취소했어요. 이유: ${o.cancelReason}`
-          : `#${o.number} ${STATUS_MESSAGE[o.status]}`;
+          ? `${orderName(o)} 주문을 펀드 담당자가 취소했어요. 이유: ${o.cancelReason}`
+          : `${orderName(o)}: ${STATUS_MESSAGE[o.status]}`;
         toast(msg, o.status === 'ready' ? 'good' : '');
         notify(SHOP.title, msg);
       }
     }
   }
+  if (state.lastStatus) {
+    for (const o of list) {
+      if (o.etaAt && state.lastEta[o.id] !== o.etaAt && !['done', 'cancelled'].includes(o.status)) {
+        const msg = `${orderName(o)}: 펀드 담당자가 ${clockText(o.etaAt)}쯤 ${o.pickup ? '나온다고' : '도착한다고'} 알려 줬어요.${o.etaNote ? ` 이유: ${o.etaNote}` : ''}`;
+        toast(msg); notify(SHOP.title, msg);
+      }
+    }
+  }
+  state.lastEta = Object.fromEntries(list.map(o => [o.id, o.etaAt || 0]));
   state.lastStatus = Object.fromEntries(list.map(o => [o.id, o.status]));
   state.orders = list;
   renderOrders();
@@ -479,12 +513,13 @@ function renderOrders() {
     return `
     <article class="order-card ticket-card st-${esc(o.status)}">
       <div class="stub">
-        <span class="stub-num">${esc(o.number)}</span>
+        ${stubEta(o)}
         ${badge(o.status)}
       </div>
       <div class="ticket-main">
         <header><span class="pay-tag">${esc(PAYMENT[o.payment] || o.payment)}</span><span class="time">${timeText(o.createdAt)}</span></header>
         ${steps}
+        ${etaLine(o)}
         <ul class="items">${(o.items || []).map(i => `<li><span>${esc(i.name)}</span><span>${esc(i.qty)}개</span></li>`).join('')}</ul>
         <div class="meta">
           <span>${o.pickup ? '부스 픽업' : esc(o.location)}</span>
@@ -497,7 +532,7 @@ function renderOrders() {
         ${o.status === 'cancelled' ? `<p class="cancel-reason">${o.cancelledBy === 'staff' || o.cancelReason ? `펀드 담당자가 취소했어요.${o.cancelReason ? ` 이유: ${esc(o.cancelReason)}` : ''}` : '직접 취소한 주문이에요.'}</p>` : ''}
         ${['transfer', 'credit'].includes(o.payment) && !o.paid && o.status !== 'cancelled' && SHOP.bankInfo
           ? `<p class="bank">보낼 계좌 ${bankAccount()}<br>${won(o.total)}, 입금자명은 학년 반 이름으로 해 주세요.</p>` : ''}
-        ${o.status === 'ready' ? `<p class="ready-msg">${o.pickup === false ? '곧 배달 가요.' : `나왔어요. 부스에서 <b>${esc(o.number)}번</b>이라고 말해 주세요.`}</p>` : ''}
+        ${o.status === 'ready' ? `<p class="ready-msg">${o.pickup === false ? '곧 배달 가요.' : `나왔어요. 부스에서 학년 반 이름(<b>${esc(o.student)}</b>)을 말해 주세요.`}</p>` : ''}
         <div class="row-actions">
           ${canBuyerCancel(o) ? `<button class="btn ghost small" data-cancel="${esc(o.id)}">주문 취소 (${leftText(o)} 남음)</button>` : ''}
           ${o.status === 'pending' && !canBuyerCancel(o) ? '<span class="muted small-note">3분이 지나 직접 취소할 수 없어요</span>' : ''}
@@ -518,13 +553,38 @@ function discountLines(o) {
   if (!lines.length) return '';
   return `<ul class="discounts"><li><span>상품 금액</span><span>${won(o.subtotal)}</span></li>${lines.join('')}</ul>`;
 }
+// 번호표 자리: 주문 번호 대신 남은 시간
+const ACTIVE = ['pending', 'making', 'delivering'];
+function minsLeft(o) { return Math.ceil((orderTarget(o) - Date.now()) / 60000); }
+function stubEta(o) {
+  if (o.status === 'done') return '<span class="stub-word">완료</span>';
+  if (o.status === 'cancelled') return '<span class="stub-word">취소</span>';
+  if (o.status === 'ready') return `<span class="stub-word">${o.pickup === false ? '곧 출발' : '나왔어요'}</span>`;
+  const left = minsLeft(o);
+  return left > 0
+    ? `<span class="stub-label">남은 시간</span><span class="stub-num stub-min">${left}<small>분</small></span>`
+    : '<span class="stub-label">거의 다</span><span class="stub-word">곧 돼요</span>';
+}
+function etaLine(o) {
+  if (!ACTIVE.includes(o.status)) return '';
+  const t = orderTarget(o);
+  const late = Date.now() > t;
+  return `<p class="eta-line">${late ? '예상보다 조금 늦어지고 있어요. 곧 ' + (o.pickup ? '나와요' : '도착해요') + '.' : `<b>${clockText(t)}</b>쯤 ${o.pickup ? '나와요' : '도착해요'}`}${o.etaAt ? `<span class="eta-why">펀드 담당자가 알려 준 시간이에요${o.etaNote ? `. 이유: ${esc(o.etaNote)}` : ''}</span>` : ''}</p>`;
+}
 function leftText(o) {
   const left = Math.max(0, CANCEL_WINDOW_MS - (Date.now() - o.createdAt));
   const s = Math.ceil(left / 1000);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 // 취소할 수 있는 주문이 있으면 1초마다 남은 시간을 고친다
-setInterval(() => { if (state.orders.some(o => o.status === 'pending' && o.createdAt && Date.now() - o.createdAt < CANCEL_WINDOW_MS + 2000)) renderOrders(); }, 1000);
+let lastMinute = 0;
+setInterval(() => {
+  const cancelling = state.orders.some(o => o.status === 'pending' && o.createdAt && Date.now() - o.createdAt < CANCEL_WINDOW_MS + 2000);
+  const minute = Math.floor(Date.now() / 30000); // 남은 시간은 30초마다 고친다
+  if (cancelling || (minute !== lastMinute && state.orders.some(o => ACTIVE.includes(o.status)))) renderOrders();
+  if (minute !== lastMinute) renderBanners();
+  lastMinute = minute;
+}, 1000);
 
 function couponPicker(subtotal) {
   const usable = state.coupons.filter(c => !c.used);
@@ -560,7 +620,7 @@ function renderCoupons() {
       <div class="coupon-body">
         <strong>${esc(c.name)}</strong>
         <span>${c.minTotal ? `${won(c.minTotal)} 이상 주문할 때` : '주문할 때'} 한 번 쓸 수 있어요</span>
-        <span class="coupon-state">${c.used ? `사용함${byOrder[c.orderId] ? ` (주문 #${esc(byOrder[c.orderId].number)})` : ''}` : '사용 가능. 주문서에서 고르세요'}</span>
+        <span class="coupon-state">${c.used ? `사용함${byOrder[c.orderId] ? ` (${timeText(byOrder[c.orderId].createdAt)} 주문)` : ''}` : '사용 가능. 주문서에서 고르세요'}</span>
       </div>
     </article>`).join('');
 }
@@ -582,7 +642,7 @@ $('#orderList').addEventListener('click', async e => {
   const forget = e.target.closest('[data-forget]')?.dataset.forget;
   if (forget) {
     const o = state.orders.find(x => x.id === forget);
-    if (!confirm(`#${o ? o.number : ''} 취소한 주문 기록을 지울까요? 지우면 되돌릴 수 없어요.`)) return;
+    if (!confirm(`${o ? orderName(o) + ' ' : ''}취소한 주문 기록을 지울까요? 지우면 되돌릴 수 없어요.`)) return;
     try { await store.deleteOrder(forget); toast('기록을 지웠어요.'); } catch (err) { toast(errText(err), 'error'); }
     return;
   }
