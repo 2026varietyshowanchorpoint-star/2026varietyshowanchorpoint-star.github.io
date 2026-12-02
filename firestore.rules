@@ -131,7 +131,8 @@ service cloud.firestore {
         || (schoolUser() && request.auth.token.email_verified == true
             && get(/databases/$(db)/documents/meta/event).data.get('salvageOpen', false) == true
             && cid == 'salvage__' + myEmail()
-            && request.resource.data.keys().hasOnly(['kind', 'email', 'uid', 'name', 'amount', 'minTotal', 'used', 'orderId', 'createdAt'])
+            && request.resource.data.keys().hasOnly(['kind', 'email', 'uid', 'name', 'amount', 'minTotal', 'code', 'used', 'orderId', 'createdAt'])
+            && request.resource.data.code is string && request.resource.data.code.size() == 9
             && request.resource.data.kind == 'salvage'
             && request.resource.data.email == myEmail()
             && request.resource.data.uid == request.auth.uid
@@ -145,11 +146,14 @@ service cloud.firestore {
             && changed().hasOnly(['used', 'orderId', 'usedAt'])
             && getAfter(orderPath(request.resource.data.orderId)).data.coupon == cid);
     }
-    // 주문에 쓴 쿠폰이 진짜 내 것이고, 안 쓴 것이었고, 이 주문에서 '사용함'이 됐는지
+    // 주문에 쓴 쿠폰이 진짜 내 것이고, 안 쓴 것이었고, 이 주문에서 '사용함'이 됐는지.
+    // 현장 구매(source == 'walkup')는 펀드 담당이 시리얼 코드로 찾은 쿠폰이라 주인과 상관없이 쓸 수 있다 (종이 쿠폰 포함)
     function couponOk(d, oid) {
       let before = get(couponPath(d.coupon)).data;
       let after = getAfter(couponPath(d.coupon)).data;
-      return before.used == false && before.email == myEmail() && before.get('uid', '') == request.auth.uid
+      return before.used == false
+        && ((before.email == myEmail() && before.get('uid', '') == request.auth.uid)
+            || (isFund() && d.get('source', '') == 'walkup'))
         && after.used == true && after.orderId == oid
         && d.couponDiscount == before.amount && d.subtotal >= before.get('minTotal', 0);
     }
