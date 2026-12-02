@@ -188,10 +188,12 @@ service cloud.firestore {
         && request.resource.data.note.size() <= 300);
 
       // 개발자는 무엇이든.
-      // 펀드 담당: 상태와 입금 확인만. 취소할 땐 이유를 꼭 적고, 한 번 취소한 주문은 되살리지 않는다
+      // 펀드 담당: 상태, 입금 확인, 예상 시간 알리기(etaAt, etaNote)만. 취소할 땐 이유를 꼭 적고, 한 번 취소한 주문은 되살리지 않는다
       // 주문자: '접수됨'이고 주문 후 3분 안일 때만 취소
       allow update: if isDev()
-        || (isFund() && changed().hasOnly(['status', 'paid', 'updatedAt', 'cancelReason', 'cancelledBy'])
+        || (isFund() && changed().hasOnly(['status', 'paid', 'updatedAt', 'cancelReason', 'cancelledBy', 'etaAt', 'etaNote'])
+            && request.resource.data.get('etaNote', '') is string
+            && request.resource.data.get('etaNote', '').size() <= 100
             && (resource.data.status != 'cancelled' || request.resource.data.status == 'cancelled')
             && (request.resource.data.status != 'cancelled' || resource.data.status == 'cancelled'
                 || (request.resource.data.get('cancelReason', '') is string
