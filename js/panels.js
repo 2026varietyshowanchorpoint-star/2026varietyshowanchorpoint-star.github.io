@@ -1,7 +1,7 @@
 // 펀드 페이지와 개발자 페이지가 같이 쓰는 화면 조각 (주문판, 메뉴 관리, 매출, 운영 설정)
 // 페이지는 따로지만 기능 코드는 한 곳에서 고치도록 여기 모았다.
 import { SHOP } from './config.js';
-import { store, normCouponCode } from './store.js?v=2';
+import { store, normCouponCode } from './store.js?v=3';
 import { MENU_IMAGES, menuImage } from './menu-images.js';
 import { $, $$, won, esc, forgotHelp, openModal, closeModal, timeText, badge, toast, errText, notify, beep, STATUS, PAYMENT, WALKUP_PAY, CATEGORY, DAYS, cleanRooms, roomLabel, ETA_STEPS, staffEta, autoEtaMinutes, etaText, clockText } from './ui.js?v=3';
 
@@ -146,7 +146,7 @@ export function mountOrders(root, { dev = false, onNewCount, onOrders } = {}) {
         ${ageTag(o)}
       </div>
       <div class="ticket-main">
-        <header>${badge(o.status)}${o.source === 'walkup' ? '<span class="badge badge-blue">현장</span>' : ''}${o.coupon ? '<span class="badge badge-green">쿠폰</span>' : ''}${o.milestoneDiscount ? `<span class="badge badge-purple">${esc(o.seq)}번째</span>` : ''}${o.pickup ? '<span class="badge badge-purple">픽업</span>' : ''}<span class="time">${timeText(o.createdAt)}</span></header>
+        <header>${badge(o.status)}${o.source === 'walkup' ? '<span class="badge badge-blue">현장</span>' : o.source === 'kiosk' ? '<span class="badge badge-blue">키오스크</span>' : ''}${o.coupon ? '<span class="badge badge-green">쿠폰</span>' : ''}${o.milestoneDiscount ? `<span class="badge badge-purple">${esc(o.seq)}번째</span>` : ''}${o.pickup ? '<span class="badge badge-purple">픽업</span>' : ''}<span class="time">${timeText(o.createdAt)}</span></header>
         <div class="who"><strong>${esc(o.student)}</strong>${o.pickup ? '' : `<span class="where">${esc(o.location)}</span>`}</div>
         <ul class="items">${(o.items || []).map(i => `<li><span>${esc(i.name)}</span><b>${esc(i.qty)}</b></li>`).join('')}</ul>
         ${o.note ? `<p class="note">${esc(o.note)}</p>` : ''}
@@ -882,7 +882,7 @@ export function mountAccounting(root) {
         <thead><tr><th>번호</th><th>반 이름</th><th>주문 내용</th><th>수량</th><th>총 가격</th><th>결제방법</th></tr></thead>
         <tbody>
           ${rows.map(o => `<tr class="${o.status === 'cancelled' ? 'cancelled-row' : ''}">
-            <td>#${esc(o.number)}${o.source === 'walkup' ? ' <span class="tag-mini">현장</span>' : ''}</td>
+            <td>#${esc(o.number)}${o.source === 'walkup' ? ' <span class="tag-mini">현장</span>' : o.source === 'kiosk' ? ' <span class="tag-mini">키오스크</span>' : ''}</td>
             <td>${esc(o.student)}</td>
             <td>${esc(itemsText(o))}</td>
             <td>${qtyOf(o)}</td>
@@ -923,7 +923,7 @@ export function mountAccounting(root) {
   R('cancel').addEventListener('change', e => { st.withCancel = e.target.checked; render(); });
   R('csv').onclick = () => downloadCsv(`회계정리_${today()}.csv`,
     ['번호', '반 이름', '주문 내용', '수량', '총 가격', '결제방법', '요일', '현장', '상태'],
-    visible().map(o => [o.number, o.student, itemsText(o), qtyOf(o), o.total, PAYMENT[o.payment] || o.payment, o.day || '', o.source === 'walkup' ? 'O' : '', STATUS[o.status]?.label || o.status]));
+    visible().map(o => [o.number, o.student, itemsText(o), qtyOf(o), o.total, PAYMENT[o.payment] || o.payment, o.day || '', o.source === 'walkup' ? 'O' : o.source === 'kiosk' ? '키오스크' : '', STATUS[o.status]?.label || o.status]));
 
   const unsub = store.watchAllOrders(list => { st.orders = list; render(); });
   return { unsub };

@@ -18,6 +18,8 @@ export function isSchoolEmail(e) {
 }
 export function allowedEmail(e) {
   if (isSchoolEmail(e)) return true;
+  // 키오스크 페이지는 키오스크 전용 계정(학교 메일이 아닐 수 있다)으로 로그인한다. 권한은 role로 페이지와 규칙이 막는다
+  if (pageName === 'kiosk') return true;
   return pageName !== 'order' && DEV_LIST.includes(String(e || '').trim().toLowerCase());
 }
 
@@ -218,6 +220,7 @@ function makeDemoStore() {
     },
     // 데모 전용 입장 버튼
     async demoFundLogin() { pending = { type: 'login', method: 'demo' }; return loginAs('demo.fund@example.com', '데모 펀드 담당', { role: 'fund' }); },
+    async demoKioskLogin() { pending = { type: 'login', method: 'demo' }; return loginAs('demo.kiosk@example.com', '데모 키오스크', { role: 'kiosk' }); },
     async demoDevLogin() { pending = { type: 'login', method: 'demo' }; return loginAs(DEMO_DEV_EMAIL, '데모 개발자'); },
 
     async getProfile(uid) { return db.users[uid] || null; },
@@ -313,8 +316,8 @@ function makeDemoStore() {
       save();
       return made;
     },
-    async findCouponByCode(code) {
-      const c = Object.values(db.coupons || {}).find(x => x.code === code);
+    async findCouponByCode(code, { unusedOnly = false } = {}) {
+      const c = Object.values(db.coupons || {}).find(x => x.code === code && (!unusedOnly || !x.used));
       return c ? { ...c } : null;
     },
     async addCouponCodes(ids) {
@@ -655,8 +658,12 @@ async function makeFirebaseStore() {
       return docs.map(d => ({ ...d, createdAt: Date.now() }));
     },
     // 현장 구매: 담당자가 입력한 시리얼 코드로 쿠폰 찾기
-    async findCouponByCode(code) {
-      const s = await F.getDocs(F.query(F.collection(fs, 'coupons'), F.where('code', '==', code), F.limit(2)));
+    // unusedOnly: 키오스크는 안 쓴 쿠폰만 찾을 수 있다 (규칙이 그렇게 막는다)
+    async findCouponByCode(code, { unusedOnly = false } = {}) {
+      const q = unusedOnly
+        ? F.query(F.collection(fs, 'coupons'), F.where('code', '==', code), F.where('used', '==', false), F.limit(1))
+        : F.query(F.collection(fs, 'coupons'), F.where('code', '==', code), F.limit(2));
+      const s = await F.getDocs(q);
       if (s.empty) return null;
       const d = s.docs[0];
       return { id: d.id, ...d.data() };

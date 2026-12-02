@@ -1,18 +1,18 @@
 // 개발자 화면: 로그인 기록, 사용자 권한, 그리고 펀드 화면의 모든 기능 + 강제 권한
 // 들어올 수 있는 사람: config.js의 DEVELOPER_EMAILS에 있는 계정만
 import { DEVELOPER_EMAILS, firebaseConfig } from './config.js';
-import { store, DEMO, PREVIEW, setPage, isDeveloper, validEmail } from './store.js?v=2';
+import { store, DEMO, PREVIEW, setPage, isDeveloper, validEmail } from './store.js?v=3';
 import { $, esc, timeText, toast, errText, beep, notify, askNotify } from './ui.js?v=3';
 import {
   loginGate, deniedGate, mountOrders, mountMenu, mountSettings, mountAccounting, mountWalkup, renderStats, tabs, downloadCsv, download, today,
-} from './panels.js?v=4';
+} from './panels.js?v=5';
 
 setPage('dev');
 
 const TYPE = { login: '로그인', signup: '회원가입', session: '재방문', logout: '로그아웃' };
 const METHOD = { google: '구글', email: '이메일', demo: '데모' };
 const PAGE = { order: '학생 주문', fund: '펀드', dev: '개발자' };
-const ROLE = { '': '일반', fund: '펀드 담당' };
+const ROLE = { '': '일반', fund: '펀드 담당', kiosk: '키오스크' };
 
 const st = { logs: [], users: [], staff: [], coupons: [], comments: [], seenComments: null, newComments: 0, daily: [], seenDaily: null, newDaily: 0, ordersPanel: null };
 let mounted = [];

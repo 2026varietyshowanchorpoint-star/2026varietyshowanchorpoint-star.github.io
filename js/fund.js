@@ -1,8 +1,8 @@
 // 펀드 담당자 화면: 주문 처리, 메뉴·품절, 매출, 운영
 // 들어올 수 있는 사람: role이 'fund'인 사용자, 개발자
-import { store, DEMO, PREVIEW, setPage, isDeveloper } from './store.js?v=2';
+import { store, DEMO, PREVIEW, setPage, isDeveloper } from './store.js?v=3';
 import { $, esc, toast, askNotify } from './ui.js?v=3';
-import { loginGate, deniedGate, mountOrders, mountMenu, mountSettings, mountAccounting, mountWalkup, renderStats, tabs } from './panels.js?v=4';
+import { loginGate, deniedGate, mountOrders, mountMenu, mountSettings, mountAccounting, mountWalkup, renderStats, tabs } from './panels.js?v=5';
 
 setPage('fund');
 let mounted = [];

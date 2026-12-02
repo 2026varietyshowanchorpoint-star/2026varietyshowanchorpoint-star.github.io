@@ -1,7 +1,7 @@
 // 소비자용 화면
 import { SHOP } from './config.js';
 import { menuImage } from './menu-images.js';
-import { store, DEMO, PREVIEW, setPage, validEmail, inAppBrowser, isSchoolEmail, priceOrder, canBuyerCancel, CANCEL_WINDOW_MS } from './store.js?v=2';
+import { store, DEMO, PREVIEW, setPage, validEmail, inAppBrowser, isSchoolEmail, priceOrder, canBuyerCancel, CANCEL_WINDOW_MS } from './store.js?v=3';
 import {
   $, $$, won, esc, timeText, badge, toast, errText, askNotify, notify,
   openModal, closeModal, registerSW, forgotHelp, STATUS, STATUS_FLOW, STATUS_MESSAGE, PAYMENT, CATEGORY,
