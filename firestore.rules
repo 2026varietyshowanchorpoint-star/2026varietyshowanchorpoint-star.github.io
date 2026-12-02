@@ -3,6 +3,7 @@ rules_version = '2';
 // 권한은 화면이 아니라 여기서 막는다.
 //   개발자: 아래 developerEmails()에 있는 구글 계정. 모든 권한. users 문서의 role과 상관없어서 누가 role을 바꿔도 안 빠진다.
 //   펀드 담당: users/{uid}.role == 'fund'. 주문 처리, 메뉴, 운영 설정.
+//   키오스크: users/{uid}.role == 'kiosk'. 부스 앞 패드. 현장 주문(source == 'kiosk')만 넣고, 시리얼 코드로 안 쓴 쿠폰만 찾는다.
 //   일반: 주문하기, 내 주문 보기.
 service cloud.firestore {
   match /databases/{db}/documents {
@@ -33,6 +34,7 @@ service cloud.firestore {
         && request.auth.token.email.lower() in get(staffPath()).data.get('emails', []);
     }
     function isFund() { return isDev() || myRole() == 'fund' || isStaffEmail(); }
+    function isKiosk() { return myRole() == 'kiosk'; }
     function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
 
     // 사용자 정보: 본인과 개발자만 읽는다. role 은 개발자만 바꿀 수 있다.
@@ -126,6 +128,9 @@ service cloud.firestore {
     //   담당자 취소 때 돌려주는 건 펀드 담당·개발자만. 지우기는 개발자만
     match /coupons/{cid} {
       allow read: if isFund() || (signedIn() && (resource == null || resource.data.email == myEmail()));
+      // 키오스크: 코드로 하나씩만, 안 쓴 쿠폰만 볼 수 있다 (목록을 통째로 가져갈 수 없게)
+      allow get: if isKiosk() && resource.data.used == false;
+      allow list: if isKiosk() && request.query.limit <= 1 && resource.data.used == false;
       allow delete: if isDev();
       allow create: if isDev()
         || (schoolUser() && request.auth.token.email_verified == true
@@ -141,6 +146,10 @@ service cloud.firestore {
             && request.resource.data.used == false
             && request.resource.data.orderId == '');
       allow update: if isFund()
+        || (isKiosk() && resource.data.used == false && request.resource.data.used == true
+            && changed().hasOnly(['used', 'orderId', 'usedAt'])
+            && getAfter(orderPath(request.resource.data.orderId)).data.coupon == cid
+            && getAfter(orderPath(request.resource.data.orderId)).data.source == 'kiosk')
         || (schoolUser() && resource.data.email == myEmail() && resource.data.get('uid', '') == request.auth.uid
             && resource.data.used == false && request.resource.data.used == true
             && changed().hasOnly(['used', 'orderId', 'usedAt'])
@@ -153,7 +162,8 @@ service cloud.firestore {
       let after = getAfter(couponPath(d.coupon)).data;
       return before.used == false
         && ((before.email == myEmail() && before.get('uid', '') == request.auth.uid)
-            || (isFund() && d.get('source', '') == 'walkup'))
+            || (isFund() && d.get('source', '') == 'walkup')
+            || (isKiosk() && d.get('source', '') == 'kiosk'))
         && after.used == true && after.orderId == oid
         && d.couponDiscount == before.amount && d.subtotal >= before.get('minTotal', 0);
     }
@@ -172,7 +182,7 @@ service cloud.firestore {
       allow read: if signedIn() && (resource.data.uid == request.auth.uid || isFund());
 
       // 본인 이름으로, '접수됨' 상태로만 만들 수 있다
-      allow create: if isDev() || (schoolUser()
+      allow create: if isDev() || ((schoolUser() || (isKiosk() && request.resource.data.get('source', '') == 'kiosk'))
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.number == getAfter(counterPath()).data.n
         && request.resource.data.seq == getAfter(counterPath()).data.valid
