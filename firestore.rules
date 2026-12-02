@@ -206,7 +206,11 @@ service cloud.firestore {
             && changed().hasOnly(['status', 'updatedAt', 'cancelledBy'])
             && countFollowsCancel(id));
 
-      allow delete: if isDev();
+      // 취소된 주문 기록은 펀드 담당과 주문한 본인이 지울 수 있다 (목록이 너무 길어져서).
+      // 취소 주문은 이미 순번 계산에서 빠져 있어서 지워도 번호·할인 계산은 그대로다
+      allow delete: if isDev()
+        || (resource.data.status == 'cancelled'
+            && (isFund() || (signedIn() && resource.data.uid == request.auth.uid)));
     }
 
     // 소개 페이지(about/) 사진 댓글: 로그인 없이 누구나 읽고 쓴다 (학부모용).

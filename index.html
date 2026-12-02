@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#263E5C">
+  <meta name="theme-color" content="#0B3B55">
   <meta name="description" content="벌티 펀드 음식 주문">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="펀드 주문">
@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&display=swap">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/sun-typeface/SUIT@2/fonts/variable/woff2/SUIT-Variable.css">
-  <link rel="stylesheet" href="css/style.css?v=15">
+  <link rel="stylesheet" href="css/style.css?v=16">
 </head>
 <body>
   <header class="topbar">
@@ -24,6 +24,7 @@
       <h1 id="shopTitle">벌티 펀드</h1>
       <p id="shopSub" class="sub"></p>
     </div>
+    <button id="helpBtn" class="btn on-dark small" aria-label="사용법 보기">사용법</button>
     <button id="userBtn" class="btn on-dark small">로그인</button>
   </header>
 
@@ -35,7 +36,7 @@
   <div id="banners"></div>
 
   <section class="theme-verse" aria-label="올해 주제 말씀">
-    <p class="tv-theme">Anchor Point</p>
+    <p class="tv-theme"><svg class="tv-anchor" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.5" r="2.2"/><path d="M12 6.7V21M7.5 10h9M4 14.5c.8 3.6 4 6.5 8 6.5s7.2-2.9 8-6.5M4 14.5l-1.6 1.8M4 14.5l2.3.6M20 14.5l1.6 1.8M20 14.5l-2.3.6"/></svg>Anchor Point</p>
     <p class="tv-text">우리가 이 소망이 있는 것은 영혼의 닻 같아서 튼튼하고 견고하여 휘장 안에 들어 가나니</p>
     <p class="tv-ref">히브리서 6:19</p>
   </section>
@@ -65,6 +66,6 @@
 
   <footer class="foot" id="foot"></footer>
 
-  <script type="module" src="js/app.js"></script>
+  <script type="module" src="js/app.js?v=2"></script>
 </body>
 </html>
