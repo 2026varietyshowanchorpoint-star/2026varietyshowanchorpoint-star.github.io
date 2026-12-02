@@ -1,11 +1,11 @@
 // 개발자 화면: 로그인 기록, 사용자 권한, 그리고 펀드 화면의 모든 기능 + 강제 권한
 // 들어올 수 있는 사람: config.js의 DEVELOPER_EMAILS에 있는 계정만
 import { DEVELOPER_EMAILS, firebaseConfig } from './config.js';
-import { store, DEMO, PREVIEW, setPage, isDeveloper, validEmail } from './store.js';
+import { store, DEMO, PREVIEW, setPage, isDeveloper, validEmail } from './store.js?v=2';
 import { $, esc, timeText, toast, errText, beep, notify, askNotify } from './ui.js?v=3';
 import {
   loginGate, deniedGate, mountOrders, mountMenu, mountSettings, mountAccounting, mountWalkup, renderStats, tabs, downloadCsv, download, today,
-} from './panels.js?v=3';
+} from './panels.js?v=4';
 
 setPage('dev');
 
@@ -66,13 +66,26 @@ store.onAuth(u => {
     { unsub: store.watchUsers(l => { st.users = l; renderUsers(); }) },
     { unsub: store.watchStaff(l => { st.staff = l; renderStaff(); renderUsers(); }) },
     { unsub: store.watchComments(onComments, e => toast('댓글을 불러오지 못했어요: ' + errText(e), 'error')) },
-    { unsub: store.watchAllCoupons(l => { st.coupons = l; renderCoupons(); }, e => toast('쿠폰을 불러오지 못했어요: ' + errText(e), 'error')) },
+    { unsub: store.watchAllCoupons(onCoupons, e => toast('쿠폰을 불러오지 못했어요: ' + errText(e), 'error')) },
     { unsub: store.watchDaily(onDaily, e => toast('매일 사진을 불러오지 못했어요: ' + errText(e), 'error')) },
   );
   askNotify();
 });
 
 /* ---------- 쿠폰 ---------- */
+
+// 시리얼 코드가 없는 예전 쿠폰은 개발자 화면이 열릴 때 코드를 붙여 준다 (현장에서 쓰려면 코드가 있어야 한다)
+let fillingCodes = false;
+function onCoupons(l) {
+  st.coupons = l;
+  renderCoupons();
+  const missing = l.filter(c => !c.code).map(c => c.id);
+  if (missing.length && !fillingCodes) {
+    fillingCodes = true;
+    store.addCouponCodes(missing).catch(err => toast('쿠폰 코드를 붙이지 못했어요: ' + errText(err), 'error')).finally(() => { fillingCodes = false; });
+  }
+}
+const cpnOwner = c => (c.kind === 'paper' ? '<span class="badge badge-blue">종이 쿠폰</span>' : esc(c.email));
 
 function renderCoupons() {
   const list = st.coupons || [];
@@ -83,13 +96,15 @@ function renderCoupons() {
     <div class="stat"><span>안 씀</span><strong>${list.length - used}</strong></div>
     <div class="stat"><span>할인한 금액</span><strong>${list.filter(c => c.used).reduce((s, c) => s + (Number(c.amount) || 0), 0).toLocaleString()}원</strong></div>`;
   const q = $('#cpnSearch').value.trim().toLowerCase();
-  const rows = list.filter(c => !q || String(c.email || '').includes(q));
+  const qc = q.replace(/[^a-z0-9]/g, '');
+  const rows = list.filter(c => !q || String(c.email || '').includes(q) || (qc && String(c.code || '').toLowerCase().replace(/-/g, '').includes(qc)) || (q.includes('종이') && c.kind === 'paper'));
   const orders = st.ordersPanel ? st.ordersPanel.orders || [] : [];
   $('#cpnRows').innerHTML = rows.length ? rows.map(c => {
     const o = orders.find(x => x.id === c.orderId);
     return `<tr>
       <td class="nowrap">${esc(timeText(c.createdAt))}</td>
-      <td>${esc(c.email)}</td>
+      <td>${cpnOwner(c)}</td>
+      <td class="nowrap"><code class="cpn-code">${esc(c.code || '만드는 중')}</code></td>
       <td>${esc(c.name)} <span class="muted">-${esc(Number(c.amount).toLocaleString())}원</span></td>
       <td class="nowrap">${c.minTotal ? `${esc(Number(c.minTotal).toLocaleString())}원 이상` : '<span class="muted">조건 없음</span>'}</td>
       <td>${c.used ? '<span class="badge badge-green">사용함</span>' : '<span class="badge">안 씀</span>'}</td>
@@ -99,7 +114,7 @@ function renderCoupons() {
         <button class="btn ghost small danger" data-cpn-del="${esc(c.id)}">삭제</button>
       </td>
     </tr>`;
-  }).join('') : '<tr><td colspan="7" class="muted">쿠폰이 없어요.</td></tr>';
+  }).join('') : '<tr><td colspan="8" class="muted">쿠폰이 없어요.</td></tr>';
 }
 $('#cpnSearch').addEventListener('input', renderCoupons);
 $('#cpnForm').onsubmit = async ev => {
@@ -142,7 +157,8 @@ $('#cpnRows').addEventListener('click', async e => {
       if (!confirm(toUsed ? '이 쿠폰을 쓴 걸로 바꿀까요?' : '이 쿠폰을 안 쓴 걸로 되돌릴까요? 주인이 다시 쓸 수 있게 돼요.')) return;
       await store.setCouponUsed(t.dataset.cpnToggle, toUsed); toast('바꿨어요.');
     } else if (d) {
-      if (!confirm('이 쿠폰을 지울까요? 지우면 그 이메일로 다시 받을 수 있게 돼요.')) return;
+      const c = st.coupons.find(x => x.id === d.dataset.cpnDel);
+      if (!confirm(c && c.kind === 'paper' ? `종이 쿠폰 ${c.code}를 지울까요? 지우면 그 코드는 현장에서 못 써요.` : '이 쿠폰을 지울까요? 지우면 그 이메일로 다시 받을 수 있게 돼요.')) return;
       await store.deleteCoupon(d.dataset.cpnDel); toast('지웠어요.');
     }
   } catch (err) { toast(errText(err), 'error'); }
@@ -414,3 +430,56 @@ $('#resetBtn').onclick = async () => {
   await store.resetDemo();
   toast('초기화했어요.');
 };
+
+// 종이 쿠폰: 계정 없이 코드만 있는 쿠폰. 만들고 바로 인쇄할 수 있다 (현장 구매에서만 쓴다)
+$('#paperForm').onsubmit = async ev => {
+  ev.preventDefault();
+  const amount = Math.round(Number($('#paperAmount').value));
+  const minTotal = Math.max(0, Math.round(Number($('#paperMin').value) || 0));
+  const count = Math.round(Number($('#paperCount').value));
+  const name = $('#paperName').value.trim() || '펀드 할인 쿠폰';
+  if (!(amount >= 100 && amount <= 100000)) return toast('할인 금액은 100원에서 100,000원 사이로 적어 주세요.', 'error');
+  if (!(count >= 1 && count <= 200)) return toast('장수는 1~200장으로 적어 주세요.', 'error');
+  if (!confirm(`"${name}" ${amount.toLocaleString()}원 할인 종이 쿠폰을 ${count}장 만들까요?\n${minTotal ? `${minTotal.toLocaleString()}원 이상 주문할 때만 쓸 수 있어요.` : '주문 금액 조건 없이 쓸 수 있어요.'}\n현장 구매에서 담당자가 코드를 입력해야 쓸 수 있어요.`)) return;
+  try {
+    const made = await store.issueCoupons([{ email: '', uid: '' }], { name, amount, minTotal, count, kind: 'paper' });
+    toast(`종이 쿠폰 ${made.length}장을 만들었어요.`, 'good');
+    if (confirm('방금 만든 쿠폰을 인쇄할까요?')) printCoupons(made);
+  } catch (err) { toast(errText(err), 'error'); }
+};
+$('#paperPrint').onclick = () => {
+  const list = (st.coupons || []).filter(c => c.kind === 'paper' && !c.used && c.code);
+  if (!list.length) return toast('인쇄할 안 쓴 종이 쿠폰이 없어요.', 'error');
+  printCoupons(list);
+};
+function printCoupons(list) {
+  const w = window.open('', '_blank');
+  if (!w) return toast('팝업이 막혔어요. 이 사이트의 팝업을 허용해 주세요.', 'error');
+  const card = c => `
+    <div class="c">
+      <div class="amt">${Number(c.amount).toLocaleString()}원 할인</div>
+      <div class="nm">${esc(c.name)}</div>
+      <div class="cond">${c.minTotal ? `${Number(c.minTotal).toLocaleString()}원 이상 주문할 때` : '주문할 때'} 한 번</div>
+      <div class="code">${esc(c.code)}</div>
+      <div class="how">펀드 부스에서 이 쿠폰을 보여 주세요</div>
+    </div>`;
+  w.document.write(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>펀드 종이 쿠폰 ${list.length}장</title>
+    <style>
+      @page { size: A4; margin: 10mm; }
+      body { margin: 0; font-family: 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; color: #1E3F60; }
+      .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4mm; }
+      .c { border: 1.5px dashed #6F9BC4; border-radius: 4mm; padding: 5mm 4mm; text-align: center; break-inside: avoid; }
+      .amt { font-size: 18pt; font-weight: 800; color: #2E5D88; }
+      .nm { font-size: 10pt; margin-top: 1mm; }
+      .cond { font-size: 8.5pt; color: #727072; margin-top: 1mm; }
+      .code { margin: 3mm auto 2mm; font: 700 15pt/1.2 'Consolas', 'Menlo', monospace; letter-spacing: 1.5pt; background: #E3ECF5; border-radius: 2mm; padding: 2mm 0; }
+      .how { font-size: 8pt; color: #727072; }
+      .tip { font-size: 9pt; color: #727072; margin: 0 0 4mm; }
+      @media print { .tip { display: none; } }
+    </style></head><body>
+    <p class="tip">${list.length}장. 인쇄한 다음 점선을 따라 잘라 주세요.</p>
+    <div class="grid">${list.map(card).join('')}</div>
+    <script>window.onload = () => window.print();<\/script>
+    </body></html>`);
+  w.document.close();
+}

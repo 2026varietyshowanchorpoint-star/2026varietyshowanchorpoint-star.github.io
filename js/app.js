@@ -1,7 +1,7 @@
 // 소비자용 화면
 import { SHOP } from './config.js';
 import { menuImage } from './menu-images.js';
-import { store, DEMO, PREVIEW, setPage, validEmail, inAppBrowser, isSchoolEmail, priceOrder, canBuyerCancel, CANCEL_WINDOW_MS } from './store.js';
+import { store, DEMO, PREVIEW, setPage, validEmail, inAppBrowser, isSchoolEmail, priceOrder, canBuyerCancel, CANCEL_WINDOW_MS } from './store.js?v=2';
 import {
   $, $$, won, esc, timeText, badge, toast, errText, askNotify, notify,
   openModal, closeModal, registerSW, forgotHelp, STATUS, STATUS_FLOW, STATUS_MESSAGE, PAYMENT, CATEGORY,
@@ -620,7 +620,8 @@ function renderCoupons() {
       <div class="coupon-body">
         <strong>${esc(c.name)}</strong>
         <span>${c.minTotal ? `${won(c.minTotal)} 이상 주문할 때` : '주문할 때'} 한 번 쓸 수 있어요</span>
-        <span class="coupon-state">${c.used ? `사용함${byOrder[c.orderId] ? ` (${timeText(byOrder[c.orderId].createdAt)} 주문)` : ''}` : '사용 가능. 주문서에서 고르세요'}</span>
+        <span class="coupon-state">${c.used ? `사용함${byOrder[c.orderId] ? ` (${timeText(byOrder[c.orderId].createdAt)} 주문)` : ''}` : '사용 가능. 주문서에서 고르거나, 부스에서 아래 코드를 보여 주세요'}</span>
+        ${!c.used && c.code ? `<span class="coupon-code">현장 코드 <b>${esc(c.code)}</b></span>` : ''}
       </div>
     </article>`).join('');
 }

@@ -32,6 +32,21 @@ export const COUPON_KINDS = {
   salvage: { name: 'Salvage Operation Ticket', amount: 1500, minTotal: 2000 },
 };
 export const couponIdFor = (kind, email) => `${kind}__${String(email || '').trim().toLowerCase()}`;
+// 쿠폰 시리얼 코드: 'K7QM-3XPD' 꼴. 헷갈리는 글자(0 O 1 I L)는 뺐다. 현장에서 담당자가 입력한다
+const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+export function makeCouponCode() {
+  const a = new Uint32Array(8);
+  crypto.getRandomValues(a);
+  const s = Array.from(a, n => CODE_CHARS[n % CODE_CHARS.length]).join('');
+  return `${s.slice(0, 4)}-${s.slice(4)}`;
+}
+// 손으로 친 코드 정리: 소문자, 띄어쓰기, 빠진 하이픈은 상관없게. 8글자가 아니면 ''
+export function normCouponCode(raw) {
+  const s = String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return s.length === 8 ? `${s.slice(0, 4)}-${s.slice(4)}` : '';
+}
+// 종이 쿠폰: 계정 없이 코드만 있는 쿠폰 (현장 구매에서만 쓴다)
+export const PAPER = 'paper';
 // 취소 안 된 주문 기준 50, 100, 150 ... 번째 주문은 5,000원 할인 (남는 돈은 돌려주지 않는다)
 export const MILESTONE_EVERY = 50;
 export const MILESTONE_DISCOUNT = 5000;
@@ -287,16 +302,24 @@ function makeDemoStore() {
     watchMyCoupons(email, cb) { return watch(() => Object.values(db.coupons || {}).filter(c => c.email === String(email || '').toLowerCase()), cb); },
     watchAllCoupons(cb) { return watch(() => Object.values(db.coupons || {}).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)), cb); },
     // 개발자가 직접 주는 쿠폰: 여러 사람에게, 원하는 금액으로, 한 사람에게 여러 장도
-    async issueCoupons(owners, { name, amount, minTotal = 0, count = 1 }) {
+    async issueCoupons(owners, { name, amount, minTotal = 0, count = 1, kind = 'gift' }) {
       db.coupons = db.coupons || {};
-      let n = 0;
+      const made = [];
       for (const { email, uid } of owners) for (let i = 0; i < count; i++) {
-        const id = 'gift_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-        db.coupons[id] = { id, kind: 'gift', email: String(email).toLowerCase(), uid, name, amount, minTotal, used: false, orderId: '', createdAt: Date.now() };
-        n++;
+        const id = kind + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+        db.coupons[id] = { id, kind, email: String(email || '').toLowerCase(), uid: uid || '', name, amount, minTotal, code: makeCouponCode(), used: false, orderId: '', createdAt: Date.now() };
+        made.push(db.coupons[id]);
       }
       save();
-      return n;
+      return made;
+    },
+    async findCouponByCode(code) {
+      const c = Object.values(db.coupons || {}).find(x => x.code === code);
+      return c ? { ...c } : null;
+    },
+    async addCouponCodes(ids) {
+      ids.forEach(id => { const c = (db.coupons || {})[id]; if (c && !c.code) c.code = makeCouponCode(); });
+      save();
     },
     async setCouponUsed(id, used) { const c = (db.coupons || {})[id]; if (c) { Object.assign(c, used ? { used: true } : { used: false, orderId: '', usedAt: 0 }); save(); } },
     // 보물찾기(Salvage Operation) 쿠폰 받기: 인증된 학교 계정이면 한 이메일에 한 번만
@@ -306,7 +329,7 @@ function makeDemoStore() {
       const e = u.email.toLowerCase(); const k = COUPON_KINDS.salvage; const id = couponIdFor('salvage', e);
       db.coupons = db.coupons || {};
       if (db.coupons[id]) return null;
-      db.coupons[id] = { id, kind: 'salvage', email: e, uid: u.uid, name: k.name, amount: k.amount, minTotal: k.minTotal, used: false, orderId: '', createdAt: Date.now() };
+      db.coupons[id] = { id, kind: 'salvage', email: e, uid: u.uid, name: k.name, amount: k.amount, minTotal: k.minTotal, code: makeCouponCode(), used: false, orderId: '', createdAt: Date.now() };
       save();
       return { name: k.name, amount: k.amount };
     },
@@ -468,7 +491,7 @@ async function makeFirebaseStore() {
       const ref = F.doc(fs, 'coupons', couponIdFor('salvage', e));
       return F.runTransaction(fs, async tx => {
         if ((await tx.get(ref)).exists()) return null;
-        tx.set(ref, { kind: 'salvage', email: e, uid: u.uid, name: k.name, amount: k.amount, minTotal: k.minTotal, used: false, orderId: '', createdAt: F.serverTimestamp() });
+        tx.set(ref, { kind: 'salvage', email: e, uid: u.uid, name: k.name, amount: k.amount, minTotal: k.minTotal, code: makeCouponCode(), used: false, orderId: '', createdAt: F.serverTimestamp() });
         return { name: k.name, amount: k.amount };
       });
     },
@@ -618,17 +641,33 @@ async function makeFirebaseStore() {
     },
     watchAllCoupons(cb, onErr) { return listOf(F.query(F.collection(fs, 'coupons'), F.limit(2000)), l => cb(l.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))), onErr); },
     // 개발자가 직접 주는 쿠폰: 여러 사람에게, 원하는 금액으로, 한 사람에게 여러 장도 (문서 id는 자동)
-    async issueCoupons(owners, { name, amount, minTotal = 0, count = 1 }) {
+    // kind: 'paper'면 주인 없는 종이 쿠폰 (owners = [{ email: '', uid: '' }], count = 장수)
+    async issueCoupons(owners, { name, amount, minTotal = 0, count = 1, kind = 'gift' }) {
       const docs = [];
       for (const { email, uid } of owners) for (let i = 0; i < count; i++) {
-        docs.push({ kind: 'gift', email: String(email).toLowerCase(), uid, name, amount, minTotal, used: false, orderId: '', createdAt: F.serverTimestamp() });
+        docs.push({ kind, email: String(email || '').toLowerCase(), uid: uid || '', name, amount, minTotal, code: makeCouponCode(), used: false, orderId: '', createdAt: F.serverTimestamp() });
       }
       for (let i = 0; i < docs.length; i += 450) {
         const b = F.writeBatch(fs);
         docs.slice(i, i + 450).forEach(d => b.set(F.doc(F.collection(fs, 'coupons')), d));
         await b.commit();
       }
-      return docs.length;
+      return docs.map(d => ({ ...d, createdAt: Date.now() }));
+    },
+    // 현장 구매: 담당자가 입력한 시리얼 코드로 쿠폰 찾기
+    async findCouponByCode(code) {
+      const s = await F.getDocs(F.query(F.collection(fs, 'coupons'), F.where('code', '==', code), F.limit(2)));
+      if (s.empty) return null;
+      const d = s.docs[0];
+      return { id: d.id, ...d.data() };
+    },
+    // 코드가 없는 예전 쿠폰에 코드 붙이기 (개발자 화면이 열릴 때)
+    async addCouponCodes(ids) {
+      for (let i = 0; i < ids.length; i += 450) {
+        const b = F.writeBatch(fs);
+        ids.slice(i, i + 450).forEach(id => b.update(F.doc(fs, 'coupons', id), { code: makeCouponCode() }));
+        await b.commit();
+      }
     },
     async setCouponUsed(id, used) { await F.updateDoc(F.doc(fs, 'coupons', id), used ? { used: true } : { used: false, orderId: '', usedAt: null }); },
     async deleteCoupon(id) { await F.deleteDoc(F.doc(fs, 'coupons', id)); },

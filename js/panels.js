@@ -1,7 +1,7 @@
 // 펀드 페이지와 개발자 페이지가 같이 쓰는 화면 조각 (주문판, 메뉴 관리, 매출, 운영 설정)
 // 페이지는 따로지만 기능 코드는 한 곳에서 고치도록 여기 모았다.
 import { SHOP } from './config.js';
-import { store } from './store.js';
+import { store, normCouponCode } from './store.js?v=2';
 import { MENU_IMAGES, menuImage } from './menu-images.js';
 import { $, $$, won, esc, forgotHelp, openModal, closeModal, timeText, badge, toast, errText, notify, beep, STATUS, PAYMENT, WALKUP_PAY, CATEGORY, DAYS, cleanRooms, roomLabel, ETA_STEPS, staffEta, autoEtaMinutes, etaText, clockText } from './ui.js?v=3';
 
@@ -618,6 +618,7 @@ export function mountWalkup(root) {
     id: 'r' + (++seq), group: lead ? lead.group : 'g' + (++gseq),
     student: lead ? lead.student : '', item: '', qty: 1, price: 0,
     pay: lead ? lead.pay : 'credit', day: lead ? lead.day : '', saved: false,
+    code: lead ? lead.code : '', cpn: lead ? lead.cpn : null, cpnMsg: lead ? lead.cpnMsg : '',
   });
   const menuById = id => menu.find(m => m.id === id);
   const groupRows = g => rows.filter(r => r.group === g);
@@ -626,7 +627,7 @@ export function mountWalkup(root) {
   root.innerHTML = `
     <div class="card sheet-card">
       <div class="sheet-head">
-        <div><h3>현장 주문 기록지</h3><p class="muted">한 사람이 여러 개를 시키면 그 사람 줄의 "+ 메뉴"를 눌러 바로 아래에 이어 적어요. 묶인 줄은 주문 하나(번호 하나)로 기록돼요.</p></div>
+        <div><h3>현장 주문 기록지</h3><p class="muted">한 사람이 여러 개를 시키면 그 사람 줄의 "+ 메뉴"를 눌러 바로 아래에 이어 적어요. 묶인 줄은 주문 하나(번호 하나)로 기록돼요.<br>쿠폰(종이 쿠폰이나 쿠폰함 쿠폰)을 내면 쿠폰 코드 칸에 시리얼 코드를 적어요. 한 사람에 한 장만 쓸 수 있어요.</p></div>
         <div class="sheet-count" data-r="count"></div>
       </div>
       <div class="sheet-wrap">
@@ -634,7 +635,7 @@ export function mountWalkup(root) {
           <thead><tr>
             <th class="c-no">#</th><th class="c-name">이름 학년반</th><th class="c-item">물품</th>
             <th class="c-qty">수량</th><th class="c-price">가격</th><th class="c-pay">결제</th>
-            <th class="c-day">요일</th><th class="c-del"></th>
+            <th class="c-cpn">쿠폰 코드</th><th class="c-day">요일</th><th class="c-del"></th>
           </tr></thead>
           <tbody data-r="rows"></tbody>
         </table>
@@ -663,7 +664,19 @@ export function mountWalkup(root) {
       ${DAYS.map(d => `<option value="${d}" ${r.day === d ? 'selected' : ''}>${d}</option>`).join('')}
     </select>`;
   }
-  const pendingTotal = () => rows.filter(x => !x.saved).reduce((s, x) => s + (Number(x.price) || 0), 0);
+  function cpnCell(r) {
+    const tag = r.cpn ? `<span class="cpn-tag ok">-${won(r.cpn.amount)}${r.cpn.minTotal ? ` (${won(r.cpn.minTotal)} 이상)` : ''}</span>`
+      : r.cpnMsg ? `<span class="cpn-tag bad">${esc(r.cpnMsg)}</span>` : '';
+    return `<input data-c="code" value="${esc(r.code)}" placeholder="없으면 비움" maxlength="12" autocapitalize="characters" spellcheck="false" ${r.saved ? 'disabled' : ''}>${tag}`;
+  }
+  const groupDiscount = g => (g[0] && g[0].cpn ? Number(g[0].cpn.amount) || 0 : 0);
+  const pendingTotal = () => {
+    const groups = [...new Set(rows.filter(x => !x.saved).map(x => x.group))];
+    return groups.reduce((s, gid) => {
+      const g = groupRows(gid);
+      return s + Math.max(0, g.reduce((a, x) => a + (Number(x.price) || 0), 0) - groupDiscount(g));
+    }, 0);
+  };
 
   function render() {
     let person = 0, lastGroup = null, odd = false;
@@ -685,10 +698,11 @@ export function mountWalkup(root) {
         <td><input type="number" data-c="qty" min="1" value="${esc(r.qty)}" ${r.saved ? 'disabled' : ''}></td>
         <td><input type="number" data-c="price" min="0" step="100" value="${esc(r.price)}" ${r.saved ? 'disabled' : ''}></td>
         <td>${lead ? payCell(r) : '<span class="same-person">〃</span>'}</td>
+        <td class="c-cpn">${lead ? cpnCell(r) : ''}</td>
         <td>${lead ? dayCell(r) : '<span class="same-person">〃</span>'}</td>
         <td class="c-del">${r.saved ? (lead ? '<span class="saved-tag">기록됨</span>' : '') : `<button class="row-del" data-del aria-label="줄 지우기">×</button>`}</td>
       </tr>
-      ${last && g.length > 1 ? `<tr class="group-sum ${odd ? 'g-odd' : 'g-even'} ${r.saved ? 'saved' : ''}"><td></td><td colspan="3" class="gs-label">${esc(g[0].student || '이 사람')} 합계 ${g.length}가지</td><td class="gs-total">${won(groupTotal)}</td><td colspan="3"></td></tr>` : ''}`;
+      ${last && (g.length > 1 || g[0].cpn) ? `<tr class="group-sum ${odd ? 'g-odd' : 'g-even'} ${r.saved ? 'saved' : ''}"><td></td><td colspan="3" class="gs-label">${esc(g[0].student || '이 사람')} 합계 ${g.length}가지${g[0].cpn ? `, 쿠폰 -${won(groupDiscount(g))}` : ''}</td><td class="gs-total">${won(Math.max(0, groupTotal - groupDiscount(g)))}</td><td colspan="4"></td></tr>` : ''}`;
     }).join('');
     R('total').textContent = won(pendingTotal());
     const savedOrders = new Set(rows.filter(r => r.saved).map(r => r.group)).size;
@@ -702,7 +716,28 @@ export function mountWalkup(root) {
   }
   // 이름·결제·요일은 묶음의 첫 줄 값을 같은 사람 줄에도 똑같이 넣어 둔다
   function syncGroup(lead) {
-    groupRows(lead.group).forEach(x => { x.student = lead.student; x.pay = lead.pay; x.day = lead.day; });
+    groupRows(lead.group).forEach(x => { x.student = lead.student; x.pay = lead.pay; x.day = lead.day; x.code = lead.code; x.cpn = lead.cpn; x.cpnMsg = lead.cpnMsg; });
+  }
+  // 쿠폰 코드를 적으면 바로 찾아서 금액과 쓸 수 있는지 보여 준다
+  async function checkCode(r) {
+    const raw = r.code.trim();
+    r.cpn = null; r.cpnMsg = '';
+    if (raw) {
+      const code = normCouponCode(raw);
+      if (!code) r.cpnMsg = '코드는 8글자예요 (예: K7QM-3XPD)';
+      else {
+        r.code = code;
+        try {
+          const c = await store.findCouponByCode(code);
+          if (!c) r.cpnMsg = '없는 코드예요';
+          else if (c.used) r.cpnMsg = '이미 쓴 쿠폰이에요';
+          else if (rows.some(x => x !== r && !x.saved && x.cpn && x.cpn.id === c.id && x.group !== r.group)) r.cpnMsg = '위 줄에서 이미 쓰고 있어요';
+          else r.cpn = { id: c.id, amount: Number(c.amount) || 0, minTotal: Number(c.minTotal) || 0, name: c.name || '쿠폰' };
+        } catch (e) { r.cpnMsg = '확인 실패: ' + errText(e); }
+      }
+    }
+    syncGroup(r);
+    render();
   }
 
   R('rows').addEventListener('input', e => {
@@ -720,6 +755,7 @@ export function mountWalkup(root) {
     if (c === 'item') { r.item = e.target.value; recalc(r); render(); }
     else if (c === 'pay') { r.pay = e.target.value; e.target.className = 'pay-sel pay-' + r.pay; syncGroup(r); }
     else if (c === 'day') { r.day = e.target.value; syncGroup(r); }
+    else if (c === 'code') { r.code = e.target.value; checkCode(r); }
     else if (c === 'qty' || c === 'price') render(); // 묶음 합계 갱신
     else if (c === 'student') render();
   });
@@ -740,7 +776,7 @@ export function mountWalkup(root) {
       const wasLead = isLead(r);
       rows = rows.filter(x => x.id !== r.id);
       // 첫 줄을 지우면 다음 줄이 그 사람의 첫 줄이 된다 (이름·결제는 이미 같은 값)
-      if (wasLead) { const next = groupRows(r.group)[0]; if (next) syncGroup(Object.assign(next, { student: r.student, pay: r.pay, day: r.day })); }
+      if (wasLead) { const next = groupRows(r.group)[0]; if (next) syncGroup(Object.assign(next, { student: r.student, pay: r.pay, day: r.day, code: r.code, cpn: r.cpn, cpnMsg: r.cpnMsg })); }
       if (!rows.some(x => !x.saved)) rows.push(newRow());
       render();
     }
@@ -761,9 +797,10 @@ export function mountWalkup(root) {
       const lead = gr[0];
       if (!filled.length && !lead.student.trim()) return;          // 완전히 빈 사람은 건너뛴다
       if (!lead.student.trim() || !filled.length) { incomplete.push(lead.student.trim() || '이름 없음'); return; }
+      if (lead.code.trim() && !lead.cpn) { incomplete.push(`${lead.student.trim()} (쿠폰 코드 확인)`); return; }
       ready.push({ g, lead, filled });
     });
-    if (incomplete.length) toast(`${incomplete.join(', ')}: 이름과 물품을 채워야 기록돼요.`, 'error');
+    if (incomplete.length) toast(`${incomplete.join(', ')}: 이름과 물품을 채우고, 쿠폰 코드는 맞는 코드만 남겨야 기록돼요.`, 'error');
     if (!ready.length) { if (!incomplete.length) toast('채운 줄이 없어요. 이름과 물품을 적어 주세요.', 'error'); return; }
     R('save').disabled = true;
     let ok = 0;
@@ -778,18 +815,23 @@ export function mountWalkup(root) {
       });
       const items = Object.values(merged).map(({ line, ...it }) => it);
       const total = Object.values(merged).reduce((s, it) => s + it.line, 0);
+      if (lead.cpn && total < lead.cpn.minTotal) { toast(`${lead.student.trim()}: 이 쿠폰은 ${won(lead.cpn.minTotal)} 이상일 때만 쓸 수 있어요.`, 'error'); continue; }
       try {
         const res = await store.placeOrder({
           uid: store.user.uid, email: store.user.email || '', student: lead.student.trim(),
           location: '현장', payment: lead.pay, cashGiven: 0, note: '', day: lead.day || '',
           items, total, source: 'walkup',
-        });
+        }, { coupon: lead.cpn ? lead.cpn.id : '' });
         // 물품을 안 고른 줄은 지우고, 나머지 줄을 기록됨으로 잠근다
         rows = rows.filter(r => r.group !== g || filled.includes(r));
         groupRows(g).forEach(r => { r.saved = true; r.number = res.number; });
         if (res.milestoneDiscount) toast(`#${res.number} ${lead.student.trim()}: ${res.seq}번째 주문이라 ${won(res.milestoneDiscount)} 할인! 받을 돈 ${won(res.total)}`, 'good');
+        else if (res.couponDiscount) toast(`#${res.number} ${lead.student.trim()}: 쿠폰 ${won(res.couponDiscount)} 할인, 받을 돈 ${won(res.total)}`, 'good');
         ok++;
-      } catch (e) { toast(errText(e), 'error'); }
+      } catch (e) {
+        toast(`${lead.student.trim()}: ${errText(e)}`, 'error');
+        if (lead.cpn) { lead.cpn = null; lead.cpnMsg = '쿠폰을 쓸 수 없어요. 코드를 다시 확인'; syncGroup(lead); }
+      }
     }
     // 빈 사람 칸이 부족하면 몇 칸 더 깔아 둔다
     const emptyPeople = new Set(rows.filter(r => !r.saved).map(r => r.group)).size;
