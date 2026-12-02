@@ -5,7 +5,9 @@ import { store, DEMO, PREVIEW, setPage, validEmail, inAppBrowser, isSchoolEmail,
 import {
   $, $$, won, esc, timeText, badge, toast, errText, askNotify, notify,
   openModal, closeModal, registerSW, forgotHelp, STATUS, STATUS_FLOW, STATUS_MESSAGE, PAYMENT, CATEGORY,
-} from './ui.js';
+  bankAccount, roomOptions, cleanRooms,
+} from './ui.js?v=2';
+import { startTour, maybeStartTour } from './tour.js?v=1';
 
 setPage('order');
 registerSW();
@@ -20,6 +22,7 @@ const state = {
   lastStatus: null,     // 상태 변화 감지용 { orderId: status }
   coupons: [],          // 내 쿠폰 (같은 이메일)
 };
+const MAX_QTY = 99; // 메뉴 하나에 담을 수 있는 최대 개수
 let unwatchOrders = null;
 let unwatchCoupons = null;
 
@@ -110,7 +113,7 @@ store.onAuth(async u => {
     unwatchOrders = store.watchMyOrders(u.uid, onOrders);
     // 이 계정(uid)에 붙은 쿠폰만 보여 준다. 계정을 지우고 다시 만들면 예전 쿠폰은 안 보인다
     if (u.email) unwatchCoupons = store.watchMyCoupons(u.email, l => { state.coupons = l.filter(c => c.uid === u.uid); renderCoupons(); }, e => console.error(e));
-    if (!PREVIEW && state.profile && !state.profile.student) setTimeout(() => { if (state.user === u && !document.querySelector('.modal-wrap')) openProfile(true); }, 800);
+    if (!PREVIEW && state.profile && !state.profile.student) setTimeout(() => { if (state.user === u && !document.querySelector('.modal-wrap, .tour')) openProfile(true); }, 800);
   }
   renderBanners();
   renderOrders();
@@ -166,18 +169,18 @@ function openLogin(after) {
 function openProfile(first) {
   const p = state.profile || {};
   const m = openModal(`
-    <h2>${first ? '처음 오셨네요' : '내 정보'}</h2>${first ? '<p>학년 반 이름과 자주 받는 위치를 적어 두면 주문할 때 자동으로 채워져요. 나중에 "내 정보"에서 언제든 바꿀 수 있어요.</p>' : '<p class="muted">여기 적은 내용은 이 계정에만 저장돼요.</p>'}
+    <h2>${first ? '처음 오셨네요' : '내 정보'}</h2>${first ? '<p>학년 반 이름과 자주 받는 방을 정해 두면 주문할 때 자동으로 채워져요. 나중에 "내 정보"에서 언제든 바꿀 수 있어요.</p>' : '<p class="muted">여기 적은 내용은 이 계정에만 저장돼요.</p>'}
     <p class="muted">${esc(state.user.email || '')}</p>
     <form id="pf" class="form">
       <label>학년 반 이름<input name="student" value="${esc(p.student || '')}" placeholder="${esc(SHOP.studentHint)}"></label>
-      <label>자주 받는 위치<input name="location" value="${esc(p.location || '')}" placeholder="${esc(SHOP.locationHint)}"></label>
+      ${locationField(p.location, false, '자주 받는 방')}
       <button class="btn primary wide" type="submit">저장</button>
     </form>
     <button class="btn ghost wide" id="outBtn">로그아웃</button>`);
   $('#pf', m).onsubmit = async ev => {
     ev.preventDefault();
     const f = new FormData(ev.target);
-    const data = { student: f.get('student').trim(), location: f.get('location').trim() };
+    const data = { student: f.get('student').trim(), location: (f.get('location') || '').trim() };
     try {
       await store.saveProfile(state.user.uid, data);
       state.profile = { ...state.profile, ...data };
@@ -233,7 +236,7 @@ function renderMenu() {
           ${m.soldOut ? '<span class="soldtag">품절</span>' : `
           <div class="stepper ${q ? 'has' : ''}">
             <button data-act="minus" aria-label="${esc(m.name)} 빼기" ${q ? '' : 'disabled'}>−</button>
-            <span aria-live="polite">${q}</span>
+            <input class="qty" type="number" inputmode="numeric" min="0" max="${MAX_QTY}" value="${q || ''}" placeholder="0" aria-label="${esc(m.name)} 개수">
             <button data-act="plus" aria-label="${esc(m.name)} 더하기">+</button>
           </div>`}
         </li>`;
@@ -247,13 +250,31 @@ $('#menuList').addEventListener('click', e => {
   if (!btn) return;
   const id = btn.closest('.board-row').dataset.id;
   const q = state.cart[id] || 0;
-  if (btn.dataset.act === 'plus') state.cart[id] = Math.min(q + 1, 20);
+  if (btn.dataset.act === 'plus') state.cart[id] = Math.min(q + 1, MAX_QTY);
   else if (q <= 1) delete state.cart[id];
   else state.cart[id] = q - 1;
   saveCart();
   renderMenu();
   renderCart();
 });
+
+// 개수 칸에 숫자를 직접 적기. 적는 동안은 화면을 다시 그리지 않고, 칸을 벗어나면 정리한다
+function setQty(input, final) {
+  const id = input.closest('.board-row').dataset.id;
+  const raw = input.value.trim();
+  if (raw === '' && !final) return;
+  let n = Math.floor(Number(raw));
+  if (!Number.isFinite(n) || n < 0) n = 0;
+  if (n > MAX_QTY) { n = MAX_QTY; if (final) toast(`한 메뉴는 ${MAX_QTY}개까지 담을 수 있어요.`); }
+  if (n) state.cart[id] = n; else delete state.cart[id];
+  saveCart();
+  renderCart();
+  if (final) renderMenu();
+}
+$('#menuList').addEventListener('input', e => { if (e.target.matches('input.qty')) setQty(e.target, false); });
+$('#menuList').addEventListener('change', e => { if (e.target.matches('input.qty')) setQty(e.target, true); });
+$('#menuList').addEventListener('focusin', e => { if (e.target.matches('input.qty')) e.target.select(); });
+$('#menuList').addEventListener('keydown', e => { if (e.target.matches('input.qty') && e.key === 'Enter') e.target.blur(); });
 
 function cartItems() {
   return Object.entries(state.cart).map(([id, qty]) => {
@@ -302,7 +323,7 @@ function openCheckout() {
         <label class="radio"><input type="radio" name="how" value="delivery" checked>배달<span class="pay-hint">교실로 가져다줘요</span></label>
         <label class="radio"><input type="radio" name="how" value="pickup">픽업<span class="pay-hint">부스에서 받아요</span></label>
       </fieldset>
-      <label id="locBox">배달 위치 *<input name="location" value="${esc(p.location || '')}" placeholder="${esc(SHOP.locationHint)}"></label>
+      <div id="locBox">${locationField(p.location, true, '배달할 방 *')}</div>
       <fieldset>
         <legend>결제 방식 *</legend>
         <label class="radio"><input type="radio" name="payment" value="cash" required checked>현금<span class="pay-hint">받을 때 내기</span></label>
@@ -310,9 +331,9 @@ function openCheckout() {
         <label class="radio"><input type="radio" name="payment" value="credit" required>외상<span class="pay-hint">나중에 내기</span></label>
       </fieldset>
       <div id="bankBox" class="bank hidden">${SHOP.bankInfo
-        ? `입금 계좌: <strong>${esc(SHOP.bankInfo)}</strong><br>입금자명은 학년 반 이름으로 해 주세요.`
+        ? `입금 계좌 ${bankAccount()}<br>입금자명은 학년 반 이름으로 해 주세요.`
         : '계좌 정보는 담당자가 곧 안내할게요.'}</div>
-      <div id="creditBox" class="bank hidden">지금은 안 내도 돼요. 나중에 펀드 담당자에게 현금으로 주거나${SHOP.bankInfo ? ` <strong>${esc(SHOP.bankInfo)}</strong>로 보내 주세요.` : ' 계좌로 보내면 됩니다.'}</div>
+      <div id="creditBox" class="bank hidden">지금은 안 내도 돼요. 나중에 펀드 담당자에게 현금으로 주거나 계좌로 보내 주세요.${SHOP.bankInfo ? `<br>${bankAccount()}` : ''}</div>
       <label id="changeBox" class="hidden">거스름돈이 필요하면 낼 금액을 적어 주세요<input name="cashGiven" type="number" min="0" step="100" placeholder="예: 10000"></label>
       <label>요청 사항<textarea name="note" rows="2" maxlength="300" placeholder="예: 붕어빵 팥 1개, 슈크림 2개로 나눠 주세요"></textarea></label>
       <p class="muted small-note">주문 취소는 주문하고 <b>3분 안에만</b> 할 수 있어요. 3분이 지나면 펀드 담당자에게 말해 주세요.<br>취소 안 된 주문 기준 ${MILESTONE_EVERY}·${MILESTONE_EVERY * 2}·${MILESTONE_EVERY * 3}번째... 주문이면 ${won(MILESTONE_DISCOUNT)}이 자동으로 빠져요.</p>
@@ -323,7 +344,8 @@ function openCheckout() {
   const sync = () => {
     const pickup = $('input[name=how]:checked', m)?.value === 'pickup';
     $('#locBox', m).classList.toggle('hidden', pickup);
-    $('input[name=location]', m).required = !pickup;
+    const loc = $('[name=location]', m);
+    if (loc) { loc.required = !pickup; loc.disabled = pickup; }
     const pay = $('input[name=payment]:checked', m)?.value;
     $('#bankBox', m).classList.toggle('hidden', pay !== 'transfer');
     $('#creditBox', m).classList.toggle('hidden', pay !== 'credit');
@@ -354,7 +376,7 @@ function openCheckout() {
       email: state.user.email || '',
       student: f.get('student').trim(),
       pickup: f.get('how') === 'pickup',
-      location: f.get('how') === 'pickup' ? '부스 픽업' : f.get('location').trim(),
+      location: f.get('how') === 'pickup' ? '부스 픽업' : (f.get('location') || '').trim(),
       payment: f.get('payment'),
       cashGiven: Number(f.get('cashGiven')) || 0,
       note: (f.get('note') || '').trim(),
@@ -396,8 +418,8 @@ function showDone(number, order) {
       </div>
       ${order.milestoneDiscount ? `<p class="milestone-msg">축하해요! 취소 안 된 주문 중 <b>${esc(order.seq)}번째</b> 주문이라 ${won(order.milestoneDiscount)}을 할인했어요.</p>` : ''}
       <p class="muted">주문 취소는 3분 안에만 할 수 있어요.</p>
-      ${order.payment === 'transfer' ? `<p class="bank">${SHOP.bankInfo ? `입금 계좌 <strong>${esc(SHOP.bankInfo)}</strong>` : '계좌 정보는 담당자가 곧 안내할게요.'}</p>` : ''}
-      ${order.payment === 'credit' ? `<p class="bank">외상이에요. 나중에 펀드 담당자에게 내거나${SHOP.bankInfo ? ` <strong>${esc(SHOP.bankInfo)}</strong>로 보내 주세요.` : ' 계좌로 보내 주세요.'}</p>` : ''}
+      ${order.payment === 'transfer' ? `<p class="bank">${SHOP.bankInfo ? `입금 계좌 ${bankAccount()}` : '계좌 정보는 담당자가 곧 안내할게요.'}</p>` : ''}
+      ${order.payment === 'credit' ? `<p class="bank">외상이에요. 나중에 펀드 담당자에게 내거나 계좌로 보내 주세요.${SHOP.bankInfo ? `<br>${bankAccount()}` : ''}</p>` : ''}
       <p class="muted">${order.pickup ? '음식이 나오면 알려 드릴게요. 부스에서 이 번호를 말해 주세요.' : '배달을 출발하면 알려 드릴게요.'}</p>
     </div>
     <button class="btn primary wide" id="okBtn">내 주문 보기</button>`);
@@ -445,7 +467,9 @@ function renderOrders() {
     $('#orderList').innerHTML = '<p class="empty">아직 주문이 없어요.</p>';
     return;
   }
-  $('#orderList').innerHTML = state.orders.map(o => {
+  const cancelled = state.orders.filter(o => o.status === 'cancelled').length;
+  const head = cancelled ? `<div class="list-tools"><span class="muted">취소한 주문 ${cancelled}개</span><button class="btn ghost small" data-forget-all>취소 기록 모두 지우기</button></div>` : '';
+  $('#orderList').innerHTML = head + state.orders.map(o => {
     const step = STATUS_FLOW.indexOf(o.status);
     const steps = o.status === 'cancelled' ? '' : `
       <ol class="progress">
@@ -472,12 +496,13 @@ function renderOrders() {
         ${o.note ? `<p class="note">${esc(o.note)}</p>` : ''}
         ${o.status === 'cancelled' ? `<p class="cancel-reason">${o.cancelledBy === 'staff' || o.cancelReason ? `펀드 담당자가 취소했어요.${o.cancelReason ? ` 이유: ${esc(o.cancelReason)}` : ''}` : '직접 취소한 주문이에요.'}</p>` : ''}
         ${['transfer', 'credit'].includes(o.payment) && !o.paid && o.status !== 'cancelled' && SHOP.bankInfo
-          ? `<p class="bank">보낼 계좌 <strong>${esc(SHOP.bankInfo)}</strong><br>${won(o.total)}, 입금자명은 학년 반 이름으로 해 주세요.</p>` : ''}
+          ? `<p class="bank">보낼 계좌 ${bankAccount()}<br>${won(o.total)}, 입금자명은 학년 반 이름으로 해 주세요.</p>` : ''}
         ${o.status === 'ready' ? `<p class="ready-msg">${o.pickup === false ? '곧 배달 가요.' : `나왔어요. 부스에서 <b>${esc(o.number)}번</b>이라고 말해 주세요.`}</p>` : ''}
         <div class="row-actions">
           ${canBuyerCancel(o) ? `<button class="btn ghost small" data-cancel="${esc(o.id)}">주문 취소 (${leftText(o)} 남음)</button>` : ''}
           ${o.status === 'pending' && !canBuyerCancel(o) ? '<span class="muted small-note">3분이 지나 직접 취소할 수 없어요</span>' : ''}
           ${['done', 'cancelled'].includes(o.status) ? `<button class="btn small" data-again="${esc(o.id)}">다시 주문</button>` : ''}
+          ${o.status === 'cancelled' ? `<button class="btn ghost small" data-forget="${esc(o.id)}">기록 지우기</button>` : ''}
         </div>
       </div>
     </article>`;
@@ -548,10 +573,23 @@ $('#orderList').addEventListener('click', async e => {
     (o?.items || []).forEach(i => {
       const m = state.menu.find(x => x.id === i.id);
       if (!m || m.soldOut) { missing++; return; }
-      state.cart[i.id] = Math.min((state.cart[i.id] || 0) + (Number(i.qty) || 1), 20); added++;
+      state.cart[i.id] = Math.min((state.cart[i.id] || 0) + (Number(i.qty) || 1), MAX_QTY); added++;
     });
     saveCart(); renderMenu(); renderCart(); showTab('menu');
     toast(added ? `장바구니에 담았어요.${missing ? ` (${missing}개는 품절이라 뺐어요)` : ''}` : '그 메뉴는 지금 없어요.', added ? 'good' : 'error');
+    return;
+  }
+  const forget = e.target.closest('[data-forget]')?.dataset.forget;
+  if (forget) {
+    const o = state.orders.find(x => x.id === forget);
+    if (!confirm(`#${o ? o.number : ''} 취소한 주문 기록을 지울까요? 지우면 되돌릴 수 없어요.`)) return;
+    try { await store.deleteOrder(forget); toast('기록을 지웠어요.'); } catch (err) { toast(errText(err), 'error'); }
+    return;
+  }
+  if (e.target.closest('[data-forget-all]')) {
+    const ids = state.orders.filter(o => o.status === 'cancelled').map(o => o.id);
+    if (!ids.length || !confirm(`취소한 주문 기록 ${ids.length}개를 모두 지울까요? 지우면 되돌릴 수 없어요.`)) return;
+    try { for (const x of ids) await store.deleteOrder(x); toast(`취소 기록 ${ids.length}개를 지웠어요.`); } catch (err) { toast(errText(err), 'error'); }
     return;
   }
   const id = e.target.closest('[data-cancel]')?.dataset.cancel;
@@ -562,4 +600,19 @@ $('#orderList').addEventListener('click', async e => {
   try { await store.cancelMyOrder(id); toast('주문을 취소했어요.'); } catch (err) { toast(errText(err), 'error'); }
 });
 
+// 배달 방: 방 목록이 있으면 목록에서만 고른다 (마음대로 적으면 배달하기 어렵다). 목록이 비어 있으면 직접 적는다
+function locationField(current, required, label) {
+  const rooms = cleanRooms(state.settings.rooms);
+  if (!rooms.length) {
+    return `<label>${esc(label)}<input name="location" value="${esc(current || '')}" placeholder="${esc(SHOP.locationHint)}" ${required ? 'required' : ''}></label>`;
+  }
+  return `<label>${esc(label)}<select name="location" ${required ? 'required' : ''}>
+      <option value="">방을 골라 주세요</option>
+      ${roomOptions(rooms, current || '')}
+    </select><span class="field-hint">목록에 있는 방으로만 배달해요. 받을 방이 없으면 픽업을 골라 주세요.</span></label>`;
+}
+
+$('#helpBtn').addEventListener('click', () => { closeModal(); showTab('menu'); startTour(); });
+
 renderBanners();
+setTimeout(() => maybeStartTour(), 1200);

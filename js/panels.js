@@ -3,7 +3,7 @@
 import { SHOP } from './config.js';
 import { store } from './store.js';
 import { MENU_IMAGES, menuImage } from './menu-images.js';
-import { $, $$, won, esc, forgotHelp, openModal, closeModal, timeText, badge, toast, errText, notify, beep, STATUS, PAYMENT, WALKUP_PAY, CATEGORY, DAYS } from './ui.js';
+import { $, $$, won, esc, forgotHelp, openModal, closeModal, timeText, badge, toast, errText, notify, beep, STATUS, PAYMENT, WALKUP_PAY, CATEGORY, DAYS, cleanRooms, roomLabel } from './ui.js?v=2';
 
 /* ---------- 로그인 화면 (펀드/개발자 공통) ---------- */
 
@@ -75,6 +75,7 @@ export function mountOrders(root, { dev = false, onNewCount, onOrders } = {}) {
       <div class="chips" data-r="filters"></div>
       <input type="search" data-r="search" placeholder="번호, 이름, 위치, 이메일 검색">
     </div>
+    <div class="list-tools hidden" data-r="bulk"></div>
     <div class="order-board" data-r="list"></div>`;
   const st = { orders: [], filter: 'active', query: '', seen: null, fresh: new Set() };
   const R = n => $(`[data-r=${n}]`, root);
@@ -143,6 +144,7 @@ export function mountOrders(root, { dev = false, onNewCount, onOrders } = {}) {
               ${Object.entries(STATUS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('')}
             </select>
             <button class="btn ghost small danger" data-del>삭제</button>` : ''}
+          ${!dev && o.status === 'cancelled' ? '<button class="btn ghost small danger" data-del>기록 지우기</button>' : ''}
         </div>
         ${o.email ? `<div class="sub">${esc(o.email)}</div>` : ''}
       </div>
@@ -159,6 +161,10 @@ export function mountOrders(root, { dev = false, onNewCount, onOrders } = {}) {
     // 진행 중인 주문은 먼저 들어온 것부터
     if (['active', 'pending', 'making', 'delivering', 'ready'].includes(st.filter)) list = [...list].reverse();
     R('list').innerHTML = list.length ? list.map(card).join('') : '<p class="empty">해당하는 주문이 없어요.</p>';
+    // 취소 탭: 쌓인 취소 기록을 한 번에 지운다
+    const nCancel = st.orders.filter(o => o.status === 'cancelled').length;
+    R('bulk').classList.toggle('hidden', st.filter !== 'cancelled' || !nCancel);
+    R('bulk').innerHTML = `<span class="muted">취소된 주문 ${nCancel}개. 지워도 매출과 주문 번호는 그대로예요.</span><button class="btn small danger" data-clear-cancelled>취소 기록 모두 지우기</button>`;
     renderPrep();
     if (onNewCount) onNewCount(st.fresh.size);
   }
@@ -168,6 +174,17 @@ export function mountOrders(root, { dev = false, onNewCount, onOrders } = {}) {
     if (f) { st.filter = f; render(); }
   });
   R('search').addEventListener('input', e => { st.query = e.target.value.trim(); render(); });
+  R('bulk').addEventListener('click', async e => {
+    const btn = e.target.closest('[data-clear-cancelled]');
+    if (!btn) return;
+    const ids = st.orders.filter(o => o.status === 'cancelled').map(o => o.id);
+    if (!ids.length || !confirm(`취소된 주문 기록 ${ids.length}개를 모두 지울까요? 되돌릴 수 없어요.`)) return;
+    btn.disabled = true;
+    let done = 0;
+    try { for (const x of ids) { await store.deleteOrder(x); done++; } toast(`취소 기록 ${done}개를 지웠어요.`); }
+    catch (err) { toast(`${done}개 지우고 멈췄어요: ${errText(err)}`, 'error'); }
+    btn.disabled = false;
+  });
 
   R('list').addEventListener('change', async e => {
     if (!('force' in e.target.dataset) || !e.target.value) return;
@@ -201,8 +218,10 @@ export function mountOrders(root, { dev = false, onNewCount, onOrders } = {}) {
       } else if (btn.dataset.paid) {
         await store.updateOrder(id, { paid: btn.dataset.paid === '1' });
       } else if ('del' in btn.dataset) {
-        if (!confirm('주문을 완전히 지울까요? 되돌릴 수 없어요.')) return;
+        const o = st.orders.find(x => x.id === id);
+        if (!confirm(o && o.status === 'cancelled' ? `#${o.number} 취소된 주문 기록을 지울까요? 되돌릴 수 없어요.` : '주문을 완전히 지울까요? 되돌릴 수 없어요.')) return;
         await store.deleteOrder(id);
+        toast('지웠어요.');
       }
     } catch (err) { toast(errText(err), 'error'); btn.disabled = false; }
   });
@@ -432,6 +451,16 @@ export function mountSettings(root) {
       <label class="radio"><input type="checkbox" data-r="open"> 주문 받기 (끄면 학생 화면에서 주문 버튼이 막혀요)</label>
       <label>공지 (학생 화면 위쪽에 보여요)<textarea data-r="notice" rows="2"></textarea></label>
       <button class="btn" data-r="save">공지 저장</button>
+    </div>
+    <div class="card form rooms-card">
+      <h3>배달 방 목록</h3>
+      <p class="muted">학생은 배달할 때 이 목록에서만 방을 골라요. 특징에는 누구 방인지처럼 찾기 쉬운 말을 적어 주세요. 예) MH 402, 배덕화쌤 방<br>목록이 비어 있으면 학생이 위치를 직접 적어요.</p>
+      <div class="room-rows" data-r="rooms"></div>
+      <div class="row-wrap row">
+        <button class="btn small" type="button" data-r="addRoom">방 추가</button>
+        <button class="btn primary small" type="button" data-r="saveRooms">방 목록 저장</button>
+        <span class="muted" data-r="roomState"></span>
+      </div>
     </div>`;
   const open = $('[data-r=open]', root), notice = $('[data-r=notice]', root);
   open.onchange = async () => {
@@ -441,9 +470,51 @@ export function mountSettings(root) {
   $('[data-r=save]', root).onclick = async () => {
     try { await store.updateSettings({ notice: notice.value.trim() }); toast('공지를 저장했어요.'); } catch (e) { toast(errText(e), 'error'); }
   };
+  // 방 목록 편집: 저장 전까지는 화면에서만 바뀐다
+  let rooms = null, dirty = false;
+  const roomBox = $('[data-r=rooms]', root);
+  const roomRow = (r, i) => `
+    <div class="room-row" data-i="${i}">
+      <input data-k="room" value="${esc(r.room)}" placeholder="방 번호 (예: MH 402)" maxlength="20" aria-label="방 번호">
+      <input data-k="note" value="${esc(r.note)}" placeholder="특징 (예: 배덕화쌤 방)" maxlength="30" aria-label="방 특징">
+      <button class="btn ghost small danger" type="button" data-del-room aria-label="이 방 빼기">빼기</button>
+    </div>`;
+  const drawRooms = () => {
+    roomBox.innerHTML = rooms.length ? rooms.map(roomRow).join('') : '<p class="muted">아직 방이 없어요. 방 추가를 눌러 주세요.</p>';
+    $('[data-r=roomState]', root).textContent = dirty ? '저장 안 한 변경이 있어요' : `${cleanRooms(rooms).length}개 저장됨`;
+  };
+  roomBox.addEventListener('input', e => {
+    const row = e.target.closest('.room-row');
+    if (!row) return;
+    rooms[row.dataset.i][e.target.dataset.k] = e.target.value;
+    dirty = true; $('[data-r=roomState]', root).textContent = '저장 안 한 변경이 있어요';
+  });
+  roomBox.addEventListener('click', e => {
+    const row = e.target.closest('[data-del-room]')?.closest('.room-row');
+    if (!row) return;
+    rooms.splice(Number(row.dataset.i), 1); dirty = true; drawRooms();
+  });
+  $('[data-r=addRoom]', root).onclick = () => {
+    rooms.push({ room: '', note: '' }); dirty = true; drawRooms();
+    const inputs = $$('.room-row input[data-k=room]', roomBox);
+    inputs[inputs.length - 1]?.focus();
+  };
+  $('[data-r=saveRooms]', root).onclick = async () => {
+    const list = cleanRooms(rooms);
+    const labels = list.map(roomLabel);
+    const dup = labels.find((l, i) => labels.indexOf(l) !== i);
+    if (dup) return toast(`같은 방이 두 번 있어요: ${dup}`, 'error');
+    try {
+      await store.updateSettings({ rooms: list });
+      rooms = list.map(r => ({ ...r })); dirty = false; drawRooms();
+      toast(`배달 방 ${list.length}개를 저장했어요.`);
+    } catch (err) { toast(errText(err), 'error'); }
+  };
+
   const unsub = store.watchSettings(s => {
     open.checked = ((s || {}).open ?? SHOP.defaultOpen) !== false;
     if (document.activeElement !== notice) notice.value = (s || {}).notice || '';
+    if (!dirty) { rooms = cleanRooms((s || {}).rooms).map(r => ({ ...r })); drawRooms(); }
   });
   return { unsub };
 }

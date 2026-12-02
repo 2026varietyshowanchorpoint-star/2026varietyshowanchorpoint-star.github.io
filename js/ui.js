@@ -120,6 +120,52 @@ export function closeModal() {
   document.body.classList.remove('no-scroll');
 }
 
+// 계좌 안내 + 복사 버튼. 복사하면 '우리은행 1002-347-866591'처럼 은행과 번호만 들어간다 (토스, 은행 앱이 알아본다)
+export function bankAccount(info = SHOP.bankInfo) {
+  if (!info) return '';
+  const m = String(info).match(/^(.*?\d[\d-]{6,}\d)/);
+  const copy = m ? m[1].trim() : info;
+  return `<span class="acct"><strong>${esc(info)}</strong><button type="button" class="copy-btn" data-copy="${esc(copy)}">복사</button></span>`;
+}
+export async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch (e) { /* 아래 방법으로 */ }
+  const ta = document.createElement('textarea');
+  ta.value = text; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+  document.body.appendChild(ta); ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+  ta.remove();
+  return ok;
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-copy]');
+  if (!b) return;
+  e.preventDefault();
+  const ok = await copyText(b.dataset.copy);
+  if (ok) {
+    b.textContent = '복사됨'; b.classList.add('done');
+    setTimeout(() => { b.textContent = '복사'; b.classList.remove('done'); }, 1600);
+    toast('계좌번호를 복사했어요. 은행 앱에 붙여 넣으세요.', 'good');
+  } else toast('복사하지 못했어요. 계좌번호를 길게 눌러 복사해 주세요.', 'error');
+});
+
+// 배달 방 목록 (운영 설정에서 펀드 담당이 고친다). { room: 'MH 402', note: '배덕화쌤 방' }
+export function roomLabel(r) { return r.note ? `${r.room} (${r.note})` : r.room; }
+export function cleanRooms(list) {
+  return (Array.isArray(list) ? list : [])
+    .map(r => ({ room: String(r.room || '').trim().slice(0, 20), note: String(r.note || '').trim().slice(0, 30) }))
+    .filter(r => r.room);
+}
+// 건물(첫 단어)별로 묶은 <option> 목록
+export function roomOptions(rooms, selected = '') {
+  const groups = {};
+  rooms.forEach(r => (groups[r.room.split(/\s+/)[0]] ||= []).push(r));
+  return Object.entries(groups).map(([b, list]) => `<optgroup label="${esc(b)}">${list.map(r => {
+    const v = roomLabel(r);
+    return `<option value="${esc(v)}" ${v === selected ? 'selected' : ''}>${esc(v)}</option>`;
+  }).join('')}</optgroup>`).join('');
+}
+
 export function registerSW() {
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     navigator.serviceWorker.register('sw.js').catch(() => {});

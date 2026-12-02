@@ -2,10 +2,10 @@
 // 들어올 수 있는 사람: config.js의 DEVELOPER_EMAILS에 있는 계정만
 import { DEVELOPER_EMAILS, firebaseConfig } from './config.js';
 import { store, DEMO, PREVIEW, setPage, isDeveloper, validEmail } from './store.js';
-import { $, esc, timeText, toast, errText, beep, notify, askNotify } from './ui.js';
+import { $, esc, timeText, toast, errText, beep, notify, askNotify } from './ui.js?v=2';
 import {
   loginGate, deniedGate, mountOrders, mountMenu, mountSettings, mountAccounting, mountWalkup, renderStats, tabs, downloadCsv, download, today,
-} from './panels.js';
+} from './panels.js?v=2';
 
 setPage('dev');
 
