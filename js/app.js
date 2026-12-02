@@ -610,7 +610,7 @@ function renderCoupons() {
     return;
   }
   if (!state.coupons.length) {
-    box.innerHTML = '<p class="empty">아직 쿠폰이 없어요.<br>버라이어티 쇼 웹사이트의 보물찾기 이벤트 Salvage Operation을 완료하면 쿠폰을 받을 수 있어요.</p>';
+    box.innerHTML = '<p class="empty">아직 쿠폰이 없어요.<br><a href="about/">버라이어티 쇼 웹사이트</a>의 보물찾기 이벤트 Salvage Operation을 완료하면 쿠폰을 받을 수 있어요.</p>';
     return;
   }
   const byOrder = Object.fromEntries(state.orders.map(o => [o.id, o]));
