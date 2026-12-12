@@ -6,8 +6,9 @@
 import { SHOP } from './config.js';
 import { menuImage } from './menu-images.js';
 import { store, DEMO, PREVIEW, setPage, isDeveloper, normCouponCode, priceOrder } from './store.js?v=3';
-import { $, $$, esc, won, toast, errText, openModal, closeModal, CATEGORY, etaFor, etaText, clockText } from './ui.js?v=3';
-import { loginGate, deniedGate } from './panels.js?v=5';
+import { $, $$, esc, won, toast, errText, openModal, closeModal, CATEGORY, etaFor, etaText, clockText,
+  hasOptions, cartLine, itemLabel, optionPicker } from './ui.js?v=4';
+import { loginGate, deniedGate } from './panels.js?v=6';
 
 setPage('kiosk');
 
@@ -17,10 +18,12 @@ const DONE_MS = 15 * 1000;   // 주문 완료 화면은 15초 뒤 처음으로
 const state = { user: null, menu: [], cart: {}, settings: {}, unsub: [] };
 
 const isOpen = () => (state.settings.open ?? SHOP.defaultOpen) !== false;
+// 장바구니 키는 메뉴 id, 옵션이 있으면 '메뉴id|옵션' (ui.js lineKey). 줄마다 옵션 포함 한 개 값(price)을 쓴다
 const cartItems = () => Object.entries(state.cart)
-  .map(([id, qty]) => ({ m: state.menu.find(x => x.id === id), qty }))
-  .filter(x => x.m && !x.m.soldOut && x.qty > 0);
-const cartTotal = () => cartItems().reduce((s, x) => s + (Number(x.m.price) || 0) * x.qty, 0);
+  .map(([key, qty]) => cartLine(state.menu, key, qty))
+  .filter(x => x && !x.m.soldOut && x.qty > 0);
+const cartTotal = () => cartItems().reduce((s, x) => s + x.price * x.qty, 0);
+const menuQty = id => cartItems().filter(x => x.id === id).reduce((s, x) => s + x.qty, 0);
 const cartCount = () => cartItems().reduce((s, x) => s + x.qty, 0);
 
 /* ---------- 로그인 ---------- */
@@ -49,7 +52,12 @@ store.onAuth(async u => {
   $('#gate').innerHTML = '';
   if (dev && !PREVIEW) toast('개발자 계정으로 열었어요. 부스에 둘 때는 키오스크 전용 계정으로 로그인하세요.', 'error');
   state.unsub.push(
-    store.watchMenu(l => { state.menu = l.filter(m => m.visible !== false); render(); }),
+    store.watchMenu(l => {
+      state.menu = l.filter(m => m.visible !== false);
+      // 없어졌거나 옵션이 바뀐 줄은 뺀다
+      Object.keys(state.cart).forEach(k => { if (!cartLine(state.menu, k)) delete state.cart[k]; });
+      render();
+    }),
     store.watchSettings(s => { state.settings = s || {}; render(); }),
   );
 });
@@ -76,15 +84,17 @@ function renderMenu() {
       <h2>${esc(CATEGORY[cat] || cat)}</h2>
       <div class="k-grid">
       ${items.map(m => {
-        const q = state.cart[m.id] || 0;
+        const opt = hasOptions(m);
+        const q = opt ? menuQty(m.id) : (state.cart[m.id] || 0);
         return `
         <article class="k-tile ${m.soldOut ? 'sold' : ''} ${q ? 'on' : ''}" data-id="${esc(m.id)}">
-          <button class="k-tile-hit" data-act="plus" ${m.soldOut ? 'disabled' : ''} aria-label="${esc(m.name)} 담기">
+          <button class="k-tile-hit" data-act="${opt ? 'opt' : 'plus'}" ${m.soldOut ? 'disabled' : ''} aria-label="${esc(m.name)} ${opt ? '옵션 고르기' : '담기'}">
             <img src="${esc(menuImage(m))}" alt="">
             <span class="k-name">${esc(m.name)}</span>
-            <span class="k-price">${m.soldOut ? '품절' : won(m.price)}</span>
+            <span class="k-price">${m.soldOut ? '품절' : won(m.price)}${opt && !m.soldOut ? '<small>옵션 고르기</small>' : ''}</span>
           </button>
-          ${q ? `<div class="k-step">
+          ${opt && q ? `<div class="k-step k-step-opt"><b>${q}개 담음</b><span>장바구니에서 빼요</span></div>` : ''}
+          ${!opt && q ? `<div class="k-step">
             <button data-act="minus" aria-label="${esc(m.name)} 빼기">−</button>
             <b aria-live="polite">${q}</b>
             <button data-act="plus" aria-label="${esc(m.name)} 더하기">+</button>
@@ -99,8 +109,10 @@ function renderCart() {
   const items = cartItems();
   $('#kCart').innerHTML = `
     <h2>담은 메뉴 <span>${cartCount()}개</span></h2>
-    ${items.length ? `<ul class="k-lines">${items.map(({ m, qty }) => `
-      <li><span>${esc(m.name)}</span><span class="k-q">× ${qty}</span><span>${won((Number(m.price) || 0) * qty)}</span></li>`).join('')}</ul>`
+    ${items.length ? `<ul class="k-lines k-lines-edit">${items.map(i => `
+      <li data-key="${esc(i.key)}"><span>${esc(i.name)}${i.opt ? `<small>${esc(i.opt)}</small>` : ''}</span>
+        <span class="k-mini"><button data-line="minus" aria-label="${esc(itemLabel(i))} 빼기">−</button><b>${i.qty}</b><button data-line="plus" aria-label="${esc(itemLabel(i))} 더하기">+</button></span>
+        <span>${won(i.price * i.qty)}</span></li>`).join('')}</ul>`
       : '<p class="k-empty">메뉴를 눌러서 담아 주세요.</p>'}
     <div class="k-sum"><span>합계</span><strong>${won(cartTotal())}</strong></div>
     <button class="btn primary k-go" id="kGo" ${items.length ? '' : 'disabled'}>주문하기</button>
@@ -113,6 +125,13 @@ $('#kMenu').addEventListener('click', e => {
   const id = btn.closest('.k-tile').dataset.id;
   const m = state.menu.find(x => x.id === id);
   if (!m || m.soldOut) return;
+  if (btn.dataset.act === 'opt') {
+    optionPicker(m, {
+      max: MAX_QTY,
+      onAdd: (key, n) => { state.cart[key] = Math.min((state.cart[key] || 0) + n, MAX_QTY); renderMenu(); renderCart(); },
+    }).classList.add('k-modal');
+    return;
+  }
   const q = state.cart[id] || 0;
   if (btn.dataset.act === 'plus') state.cart[id] = Math.min(q + 1, MAX_QTY);
   else if (q <= 1) delete state.cart[id];
@@ -121,6 +140,15 @@ $('#kMenu').addEventListener('click', e => {
 });
 $('#kCart').addEventListener('click', e => {
   if (e.target.closest('#kClear')) { state.cart = {}; renderMenu(); renderCart(); }
+  const lb = e.target.closest('[data-line]');
+  if (lb) {
+    const key = lb.closest('[data-key]').dataset.key;
+    const q = state.cart[key] || 0;
+    if (lb.dataset.line === 'plus') state.cart[key] = Math.min(q + 1, MAX_QTY);
+    else if (q <= 1) delete state.cart[key];
+    else state.cart[key] = q - 1;
+    renderMenu(); renderCart();
+  }
   if (e.target.closest('#kGo')) openCheckout();
 });
 
@@ -135,7 +163,7 @@ function openCheckout() {
   const m = openModal(`
     <div class="k-sheet">
       <h2>주문 확인</h2>
-      <ul class="k-lines">${items.map(({ m: it, qty }) => `<li><span>${esc(it.name)}</span><span class="k-q">× ${qty}</span><span>${won((Number(it.price) || 0) * qty)}</span></li>`).join('')}</ul>
+      <ul class="k-lines">${items.map(i => `<li><span>${esc(i.name)}${i.opt ? `<small>${esc(i.opt)}</small>` : ''}</span><span class="k-q">× ${i.qty}</span><span>${won(i.price * i.qty)}</span></li>`).join('')}</ul>
       <form id="kForm" class="form" autocomplete="off">
         <label>학년 반 이름 *
           <input name="student" required maxlength="40" placeholder="${esc(SHOP.studentHint)}" enterkeyhint="next">
@@ -215,7 +243,7 @@ function openCheckout() {
     const order = {
       uid: state.user.uid, email: state.user.email || '', student,
       location: '부스 픽업', pickup: true, payment: pay, cashGiven: 0, note: '',
-      items: items.map(({ m: it, qty }) => ({ id: it.id, name: it.name, price: Number(it.price) || 0, qty })),
+      items: items.map(({ key, id, name, opt, price, qty }) => (opt ? { id, name, opt, key, price, qty } : { id, name, price, qty })),
       total: subtotal, source: 'kiosk', etaMin: eta.minutes,
     };
     try {

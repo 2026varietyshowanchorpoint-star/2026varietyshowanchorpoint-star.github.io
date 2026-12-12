@@ -3,7 +3,8 @@
 import { SHOP } from './config.js';
 import { store, normCouponCode } from './store.js?v=3';
 import { MENU_IMAGES, menuImage } from './menu-images.js';
-import { $, $$, won, esc, forgotHelp, openModal, closeModal, timeText, badge, toast, errText, notify, beep, STATUS, PAYMENT, WALKUP_PAY, CATEGORY, DAYS, cleanRooms, roomLabel, ETA_STEPS, staffEta, autoEtaMinutes, etaText, clockText } from './ui.js?v=3';
+import { $, $$, won, esc, forgotHelp, openModal, closeModal, timeText, badge, toast, errText, notify, beep, STATUS, PAYMENT, WALKUP_PAY, CATEGORY, DAYS, cleanRooms, roomLabel, ETA_STEPS, staffEta, autoEtaMinutes, etaText, clockText,
+  menuOptions, hasOptions, cartLine, itemLabel, optionPicker, MAX_OPTION_GROUPS, MAX_OPTION_CHOICES } from './ui.js?v=4';
 
 /* ---------- 로그인 화면 (펀드/개발자 공통) ---------- */
 
@@ -123,7 +124,7 @@ export function mountOrders(root, { dev = false, onNewCount, onOrders } = {}) {
   function renderPrep() {
     const sum = {};
     st.orders.filter(o => ['pending', 'making'].includes(o.status))
-      .forEach(o => (o.items || []).forEach(i => { sum[i.name] = (sum[i.name] || 0) + (Number(i.qty) || 0); }));
+      .forEach(o => (o.items || []).forEach(i => { const n = itemLabel(i); sum[n] = (sum[n] || 0) + (Number(i.qty) || 0); }));
     const list = Object.entries(sum).sort((a, b) => b[1] - a[1]);
     R('prep').innerHTML = list.length
       ? `<span class="prep-label">지금 만들 것</span>${list.map(([n, q]) => `<span class="prep-item"><b>${q}</b> ${esc(n)}</span>`).join('')}`
@@ -148,7 +149,7 @@ export function mountOrders(root, { dev = false, onNewCount, onOrders } = {}) {
       <div class="ticket-main">
         <header>${badge(o.status)}${o.source === 'walkup' ? '<span class="badge badge-blue">현장</span>' : o.source === 'kiosk' ? '<span class="badge badge-blue">키오스크</span>' : ''}${o.coupon ? '<span class="badge badge-green">쿠폰</span>' : ''}${o.milestoneDiscount ? `<span class="badge badge-purple">${esc(o.seq)}번째</span>` : ''}${o.pickup ? '<span class="badge badge-purple">픽업</span>' : ''}<span class="time">${timeText(o.createdAt)}</span></header>
         <div class="who"><strong>${esc(o.student)}</strong>${o.pickup ? '' : `<span class="where">${esc(o.location)}</span>`}</div>
-        <ul class="items">${(o.items || []).map(i => `<li><span>${esc(i.name)}</span><b>${esc(i.qty)}</b></li>`).join('')}</ul>
+        <ul class="items">${(o.items || []).map(i => `<li><span>${esc(itemLabel(i))}</span><b>${esc(i.qty)}</b></li>`).join('')}</ul>
         ${o.note ? `<p class="note">${esc(o.note)}</p>` : ''}
         <div class="meta">
           <span>${esc(PAYMENT[o.payment] || o.payment)}</span>
@@ -444,6 +445,7 @@ export function mountMenu(root) {
           ${Object.entries(CATEGORY).map(([k, v]) => `<option value="${k}" ${m.category === k ? 'selected' : ''}>${v}</option>`).join('')}
         </select>
         <input data-k="description" value="${esc(m.description || '')}" placeholder="설명" aria-label="설명">
+        <button class="btn small opt-btn ${hasOptions(m) ? 'has' : ''}" data-opts title="${esc(optSummary(m))}">옵션${hasOptions(m) ? ` ${menuOptions(m).length}` : ''}</button>
         <button class="btn small ${m.soldOut ? 'primary' : ''}" data-sold>${m.soldOut ? '판매 재개' : '품절'}</button>
         <button class="btn ghost small danger" data-delmenu>삭제</button>
       </div>`).join('');
@@ -468,6 +470,7 @@ export function mountMenu(root) {
     const id = btn.closest('.menu-row').dataset.id;
     const idx = menu.findIndex(m => m.id === id);
     const m = menu[idx];
+    if ('opts' in btn.dataset) return editOptions(m);
     try {
       if ('sold' in btn.dataset) {
         await store.updateMenu(id, { soldOut: !m.soldOut });
@@ -484,6 +487,97 @@ export function mountMenu(root) {
 
   const unsub = store.watchMenu(l => { menu = l; render(); });
   return { unsub };
+}
+
+const optSummary = m => menuOptions(m).map(g => `${g.name}: ${g.choices.map(c => c.price ? `${c.name} +${c.price}` : c.name).join(' / ')}`).join('\n');
+
+// 메뉴 옵션 편집 창. 옵션 묶음(예: 맛, 토핑 추가)마다 선택지와 추가 금액을 적는다
+function editOptions(m) {
+  let groups = menuOptions(m).map(g => ({ ...g, choices: g.choices.map(c => ({ ...c })) }));
+  const box = openModal(`
+    <h2>${esc(m.name)} 옵션</h2>
+    <p class="muted">기본 가격 ${won(m.price)}. 선택지 금액은 기본 가격에 더해지는 돈이에요 (0이면 추가 금액 없음).<br>
+    "하나 고르기"는 맛처럼 꼭 하나를 고르는 옵션, "여러 개 고르기"는 토핑처럼 안 골라도 되고 여러 개 골라도 되는 옵션이에요.</p>
+    <div data-r="groups"></div>
+    <button class="btn wide" data-r="addGroup">+ 옵션 묶음 추가</button>
+    <p class="opt-preview" data-r="preview"></p>
+    <div class="row-btns">
+      <button class="btn primary" data-r="saveOpts">저장</button>
+      <button class="btn ghost" data-r="closeOpts">닫기</button>
+    </div>`);
+  box.classList.add('opt-edit-modal');
+  const G = $('[data-r=groups]', box);
+  const draw = () => {
+    G.innerHTML = groups.length ? groups.map((g, gi) => `
+      <section class="opt-edit" data-gi="${gi}">
+        <div class="opt-edit-head">
+          <input data-f="name" value="${esc(g.name)}" placeholder="옵션 이름 (예: 맛, 토핑 추가)" maxlength="30" aria-label="옵션 이름">
+          <select data-f="pick" aria-label="고르는 방법">
+            <option value="one" ${g.pick === 'one' ? 'selected' : ''}>하나 고르기 (꼭)</option>
+            <option value="many" ${g.pick === 'many' ? 'selected' : ''}>여러 개 고르기 (선택)</option>
+          </select>
+          <button class="btn ghost small danger" data-del-group>묶음 지우기</button>
+        </div>
+        <ul class="opt-edit-choices">${g.choices.map((c, ci) => `
+          <li data-ci="${ci}">
+            <input data-f="cname" value="${esc(c.name)}" placeholder="선택지 (예: 슈크림)" maxlength="30" aria-label="선택지 이름">
+            <label class="opt-edit-price">+<input data-f="cprice" type="number" min="0" step="100" value="${esc(c.price)}" aria-label="추가 금액">원</label>
+            <button class="row-del" data-del-choice aria-label="선택지 지우기">×</button>
+          </li>`).join('')}</ul>
+        <button class="btn small" data-add-choice ${g.choices.length >= MAX_OPTION_CHOICES ? 'disabled' : ''}>+ 선택지</button>
+      </section>`).join('') : '<p class="empty">옵션이 없어요. 아래 버튼으로 추가하세요.</p>';
+    $('[data-r=addGroup]', box).disabled = groups.length >= MAX_OPTION_GROUPS;
+    preview();
+  };
+  // 구매자에게 보일 가격 예시
+  const preview = () => {
+    const clean = menuOptions({ options: groups });
+    if (!clean.length) { $('[data-r=preview]', box).textContent = ''; return; }
+    const min = (Number(m.price) || 0) + clean.filter(g => g.pick === 'one').reduce((s, g) => s + Math.min(...g.choices.map(c => c.price)), 0);
+    const max = (Number(m.price) || 0) + clean.reduce((s, g) => s + (g.pick === 'one' ? Math.max(...g.choices.map(c => c.price)) : g.choices.reduce((a, c) => a + c.price, 0)), 0);
+    $('[data-r=preview]', box).textContent = min === max ? `구매자 가격: ${won(min)}` : `구매자 가격: ${won(min)} ~ ${won(max)} (고른 옵션에 따라)`;
+  };
+  G.addEventListener('input', e => {
+    const sec = e.target.closest('[data-gi]'); if (!sec) return;
+    const g = groups[sec.dataset.gi];
+    const li = e.target.closest('[data-ci]');
+    const f = e.target.dataset.f;
+    if (f === 'name') g.name = e.target.value;
+    else if (f === 'pick') g.pick = e.target.value;
+    else if (f === 'cname') g.choices[li.dataset.ci].name = e.target.value;
+    else if (f === 'cprice') g.choices[li.dataset.ci].price = Math.max(0, Math.round(Number(e.target.value) || 0));
+    preview();
+  });
+  G.addEventListener('change', e => { if (e.target.dataset.f === 'pick') { groups[e.target.closest('[data-gi]').dataset.gi].pick = e.target.value; preview(); } });
+  box.addEventListener('click', async e => {
+    const sec = e.target.closest('[data-gi]');
+    if (e.target.closest('[data-r=addGroup]')) {
+      groups.push({ name: '', pick: 'one', choices: [{ name: '', price: 0 }, { name: '', price: 0 }] });
+      draw(); $$('[data-f=name]', G).pop()?.focus(); return;
+    }
+    if (e.target.closest('[data-del-group]')) { groups.splice(sec.dataset.gi, 1); draw(); return; }
+    if (e.target.closest('[data-add-choice]')) {
+      groups[sec.dataset.gi].choices.push({ name: '', price: 0 }); draw();
+      $$(`[data-gi="${sec.dataset.gi}"] [data-f=cname]`, G).pop()?.focus(); return;
+    }
+    if (e.target.closest('[data-del-choice]')) { groups[sec.dataset.gi].choices.splice(e.target.closest('[data-ci]').dataset.ci, 1); draw(); return; }
+    if (e.target.closest('[data-r=closeOpts]')) { closeModal(); return; }
+    if (e.target.closest('[data-r=saveOpts]')) {
+      const bad = groups.findIndex(g => !g.name.trim() && g.choices.some(c => c.name.trim()));
+      if (bad >= 0) return toast(`${bad + 1}번째 옵션 묶음의 이름을 적어 주세요.`, 'error');
+      const empty = groups.findIndex(g => g.name.trim() && !g.choices.some(c => c.name.trim()));
+      if (empty >= 0) return toast(`'${groups[empty].name.trim()}'에 선택지를 하나 이상 적어 주세요.`, 'error');
+      const dup = groups.find(g => new Set(g.choices.map(c => c.name.trim()).filter(Boolean)).size !== g.choices.filter(c => c.name.trim()).length);
+      if (dup) return toast(`'${dup.name.trim()}'에 이름이 같은 선택지가 있어요.`, 'error');
+      const options = menuOptions({ options: groups });
+      try {
+        await store.updateMenu(m.id, { options });
+        closeModal();
+        toast(options.length ? `${m.name} 옵션을 저장했어요.` : `${m.name} 옵션을 모두 지웠어요.`, 'good');
+      } catch (err) { toast(errText(err), 'error'); }
+    }
+  });
+  draw();
 }
 
 /* ---------- 매출 ---------- */
@@ -519,7 +613,7 @@ export function renderStats(root, orders) {
     ['번호', '시간', '상태', '학년반이름', '위치', '메뉴', '총액', '결제', '입금확인', '낸 금액', '요청사항', '이메일'],
     [...orders].reverse().map(o => [
       o.number, new Date(o.createdAt).toLocaleString('ko-KR'), STATUS[o.status]?.label || o.status, o.student, o.location,
-      (o.items || []).map(i => `${i.name} x${i.qty}`).join(', '), o.total, PAYMENT[o.payment] || o.payment,
+      (o.items || []).map(i => `${itemLabel(i)} x${i.qty}`).join(', '), o.total, PAYMENT[o.payment] || o.payment,
       ['transfer', 'credit'].includes(o.payment) ? (o.paid ? 'O' : 'X') : '', o.cashGiven || '', o.note, o.email,
     ]));
 }
@@ -616,7 +710,7 @@ export function mountWalkup(root) {
   const R = n => $(`[data-r=${n}]`, root);
   const newRow = (lead) => ({
     id: 'r' + (++seq), group: lead ? lead.group : 'g' + (++gseq),
-    student: lead ? lead.student : '', item: '', qty: 1, price: 0,
+    student: lead ? lead.student : '', item: '', key: '', opt: '', qty: 1, price: 0,
     pay: lead ? lead.pay : 'credit', day: lead ? lead.day : '', saved: false,
     code: lead ? lead.code : '', cpn: lead ? lead.cpn : null, cpnMsg: lead ? lead.cpnMsg : '',
   });
@@ -648,10 +742,11 @@ export function mountWalkup(root) {
     </div>`;
 
   function itemCell(r) {
+    const m = menuById(r.item);
     return `<select data-c="item" ${r.saved ? 'disabled' : ''}>
       <option value="">선택</option>
-      ${menu.map(m => `<option value="${esc(m.id)}" ${r.item === m.id ? 'selected' : ''}>${esc(m.name)}${m.soldOut ? ' (품절)' : ''}</option>`).join('')}
-    </select>`;
+      ${menu.map(m => `<option value="${esc(m.id)}" ${r.item === m.id ? 'selected' : ''}>${esc(m.name)}${m.soldOut ? ' (품절)' : ''}${hasOptions(m) ? ' (옵션)' : ''}</option>`).join('')}
+    </select>${m && hasOptions(m) ? `<button class="opt-cell ${r.key ? 'on' : 'need'}" data-optrow ${r.saved ? 'disabled' : ''}>${r.key ? esc(r.opt || '기본') : '옵션 고르기'}</button>` : ''}`;
   }
   function payCell(r) {
     return `<select data-c="pay" class="pay-sel pay-${esc(r.pay)}" ${r.saved ? 'disabled' : ''}>
@@ -710,9 +805,22 @@ export function mountWalkup(root) {
   }
 
   // 물품이나 수량이 바뀌면 가격을 자동으로 다시 계산 (직접 고친 값은 다음 변경 전까지 유지)
+  // 옵션을 고른 줄은 옵션 금액까지 더한 한 개 값으로 계산한다
+  const unitPrice = r => { const line = cartLine(menu, r.key || r.item); return line ? line.price : (Number((menuById(r.item) || {}).price) || 0); };
+  const needsOpt = r => { const m = menuById(r.item); return m && hasOptions(m) && !cartLine(menu, r.key || r.item); };
   function recalc(r) {
     const m = menuById(r.item);
-    if (m) r.price = (Number(m.price) || 0) * (Number(r.qty) || 0);
+    if (m) r.price = unitPrice(r) * (Number(r.qty) || 0);
+  }
+  function pickRowOptions(r) {
+    const m = menuById(r.item);
+    if (!m) return;
+    const cur = r.key ? r.key.split('|')[1] : '';
+    const picks = cur ? cur.split('/').map(p => p ? p.split('+').map(decodeURIComponent) : []) : undefined;
+    optionPicker(m, {
+      qty: r.qty, picks, addLabel: '적용',
+      onAdd: (key, n, line) => { r.key = key; r.opt = line.opt; r.qty = n; recalc(r); render(); },
+    });
   }
   // 이름·결제·요일은 묶음의 첫 줄 값을 같은 사람 줄에도 똑같이 넣어 둔다
   function syncGroup(lead) {
@@ -752,7 +860,11 @@ export function mountWalkup(root) {
     const tr = e.target.closest('tr'); if (!tr) return;
     const r = rows.find(x => x.id === tr.dataset.id); if (!r || r.saved) return;
     const c = e.target.dataset.c;
-    if (c === 'item') { r.item = e.target.value; recalc(r); render(); }
+    if (c === 'item') {
+      r.item = e.target.value; r.key = ''; r.opt = '';
+      recalc(r); render();
+      if (needsOpt(r)) pickRowOptions(r);   // 옵션 있는 메뉴는 바로 옵션 창을 띄운다
+    }
     else if (c === 'pay') { r.pay = e.target.value; e.target.className = 'pay-sel pay-' + r.pay; syncGroup(r); }
     else if (c === 'day') { r.day = e.target.value; syncGroup(r); }
     else if (c === 'code') { r.code = e.target.value; checkCode(r); }
@@ -762,6 +874,7 @@ export function mountWalkup(root) {
   R('rows').addEventListener('click', e => {
     const tr = e.target.closest('tr'); if (!tr || !tr.dataset.id) return;
     const r = rows.find(x => x.id === tr.dataset.id); if (!r) return;
+    if (e.target.closest('[data-optrow]')) { if (!r.saved) pickRowOptions(r); return; }
     if (e.target.closest('[data-more]')) {
       // 이 사람 묶음의 마지막 줄 바로 아래에 같은 사람 줄을 넣는다
       const g = groupRows(r.group);
@@ -798,6 +911,7 @@ export function mountWalkup(root) {
       if (!filled.length && !lead.student.trim()) return;          // 완전히 빈 사람은 건너뛴다
       if (!lead.student.trim() || !filled.length) { incomplete.push(lead.student.trim() || '이름 없음'); return; }
       if (lead.code.trim() && !lead.cpn) { incomplete.push(`${lead.student.trim()} (쿠폰 코드 확인)`); return; }
+      if (filled.some(needsOpt)) { incomplete.push(`${lead.student.trim()} (옵션 고르기)`); return; }
       ready.push({ g, lead, filled });
     });
     if (incomplete.length) toast(`${incomplete.join(', ')}: 이름과 물품을 채우고, 쿠폰 코드는 맞는 코드만 남겨야 기록돼요.`, 'error');
@@ -809,9 +923,12 @@ export function mountWalkup(root) {
       const merged = {};
       filled.forEach(r => {
         const m = menuById(r.item);
-        const it = (merged[m.id] ||= { id: m.id, name: m.name, price: Number(m.price) || 0, qty: 0, line: 0 });
+        const line = cartLine(menu, r.key || r.item);
+        const k = line ? line.key : m.id;
+        const base = { id: m.id, name: m.name, price: unitPrice(r), qty: 0, line: 0 };
+        const it = (merged[k] ||= line && line.opt ? { ...base, opt: line.opt, key: line.key } : base);
         it.qty += Number(r.qty) || 0;
-        it.line += Number(r.price) || (Number(m.price) || 0) * (Number(r.qty) || 0);
+        it.line += Number(r.price) || unitPrice(r) * (Number(r.qty) || 0);
       });
       const items = Object.values(merged).map(({ line, ...it }) => it);
       const total = Object.values(merged).reduce((s, it) => s + it.line, 0);
@@ -862,7 +979,7 @@ export function mountAccounting(root) {
     <div data-r="body"></div>`;
   const st = { orders: [], pay: 'all', withCancel: false };
   const R = n => $(`[data-r=${n}]`, root);
-  const itemsText = o => (o.items || []).map(i => `${i.name} ×${i.qty}`).join(', ');
+  const itemsText = o => (o.items || []).map(i => `${itemLabel(i)} ×${i.qty}`).join(', ');
   const qtyOf = o => (o.items || []).reduce((s, i) => s + (Number(i.qty) || 0), 0);
 
   function visible() {
