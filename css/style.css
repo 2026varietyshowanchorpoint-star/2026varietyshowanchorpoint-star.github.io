@@ -427,7 +427,7 @@ body:not(.admin) .tab { flex: 1; }
 /* 메뉴 관리 */
 .form.inline { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); align-items: center; }
 .form.inline h3 { grid-column: 1 / -1; }
-.menu-row { display: grid; grid-template-columns: auto auto 1.4fr .8fr .8fr 1.8fr auto auto; gap: 6px; align-items: center; padding: 10px; }
+.menu-row { display: grid; grid-template-columns: auto auto 1.4fr .8fr .8fr 1.6fr auto auto auto; gap: 6px; align-items: center; padding: 10px; }
 .menu-row input, .menu-row select { padding: 8px 10px; font-size: 14px; border-radius: 9px; }
 .menu-row.sold { background: #fdf3f3; }
 .order-btns { display: flex; flex-direction: column; gap: 2px; }
@@ -791,3 +791,62 @@ body.kiosk-page input { -webkit-user-select: text; user-select: text; }
   .k-cart { position: fixed; left: 12px; right: 12px; bottom: 12px; top: auto; max-height: 46vh; z-index: 20; box-shadow: 0 10px 30px #14304a40; }
   .k-grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
 }
+
+/* ---------- 메뉴 옵션 ---------- */
+/* 구매자: 메뉴판 */
+.opt-from { margin-left: 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.opt-add { flex: none; align-self: center; }
+.opt-lines { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.opt-lines li { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 10px; background: #fff; border: 1px solid var(--line); }
+.opt-line-name { flex: 1; min-width: 0; font-size: 13px; font-weight: 700; color: var(--ink); overflow-wrap: anywhere; }
+.opt-line-price { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.stepper.mini { gap: 6px; }
+.stepper.mini button { width: 30px; height: 30px; font-size: 17px; }
+.stepper.mini b { min-width: 18px; text-align: center; font-size: 15px; }
+/* 옵션 고르기 창 */
+.opt-pick h2 { margin-bottom: 0; }
+.opt-pick > .muted { margin: 2px 0 12px; }
+.opt-group { border: 0; padding: 0; margin: 0 0 14px; display: flex; flex-direction: column; gap: 6px; }
+.opt-group legend { font-weight: 800; font-size: 15px; margin-bottom: 6px; }
+.opt-group legend span { font-weight: 500; font-size: 12px; color: var(--muted); margin-left: 6px; }
+.opt-choice { display: flex; align-items: center; gap: 10px; padding: 11px 12px; border: 1.5px solid var(--line-strong); border-radius: 12px; background: #fff; cursor: pointer; font-weight: 600; }
+.opt-choice input { width: 18px; height: 18px; margin: 0; accent-color: var(--blue); flex: none; }
+.opt-choice .opt-name { flex: 1; }
+.opt-choice .opt-price { font-size: 13px; color: var(--muted); font-weight: 600; }
+.opt-choice:has(input:checked) { border-color: var(--blue); background: var(--blue-soft); }
+.opt-choice:has(input:checked) .opt-price { color: var(--blue); }
+.opt-qty { display: flex; align-items: center; justify-content: space-between; margin: 4px 0 12px; font-weight: 800; }
+.opt-qty .stepper button[data-q="1"] { background: var(--blue); border-color: var(--blue); color: #fff; }
+/* 담당자: 메뉴 관리 */
+.opt-btn.has { border-color: var(--blue); color: var(--blue); background: var(--blue-soft); }
+.opt-edit-modal { width: min(640px, 100%); }
+.opt-edit { border: 1.5px solid var(--line); border-radius: 14px; padding: 12px; margin-bottom: 10px; background: var(--paper); }
+.opt-edit input, .opt-edit select { padding: 8px 10px; font: inherit; font-size: 14px; border: 1.5px solid var(--line-strong); border-radius: 9px; background: #fff; color: var(--ink); min-width: 0; }
+.opt-edit-head { display: grid; grid-template-columns: 1fr auto auto; gap: 6px; align-items: center; }
+.opt-edit-head input { font-weight: 800; }
+.opt-edit-choices { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.opt-edit-choices li { display: grid; grid-template-columns: 1fr auto auto; gap: 6px; align-items: center; }
+.opt-edit-price { display: flex; align-items: center; gap: 4px; font-size: 14px; color: var(--muted); }
+.opt-edit-price input { width: 90px; text-align: right; }
+.opt-preview { font-weight: 700; color: var(--blue); min-height: 1em; }
+.opt-edit-modal .row-btns { display: flex; gap: 8px; }
+.opt-edit-modal .row-btns .btn { flex: 1; }
+@media (max-width: 520px) {
+  .opt-edit-head { grid-template-columns: 1fr 1fr; }
+  .opt-edit-head input { grid-column: 1 / -1; }
+}
+/* 현장 기록지: 옵션 칸 */
+.opt-cell { display: block; width: 100%; margin-top: 4px; padding: 4px 8px; font: inherit; font-size: 12px; font-weight: 700; text-align: left; border-radius: 7px; border: 1.5px dashed var(--line-strong); background: #fff; color: var(--ink-2); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.opt-cell.need { border-color: var(--pop-dark); color: var(--pop-dark); }
+.opt-cell.on { border-style: solid; border-color: var(--blue); background: var(--blue-soft); color: var(--blue); }
+/* 키오스크 */
+.k-price small { display: block; font-size: 13px; font-weight: 700; color: var(--blue); margin-top: 2px; }
+.k-step-opt { flex-direction: column; justify-content: center; gap: 0; padding: 8px 0; text-align: center; }
+.k-step-opt b { font-size: 18px; color: var(--blue); }
+.k-step-opt span { font-size: 12px; color: var(--muted); }
+.k-lines li small { display: block; font-size: 13px; color: var(--muted); font-weight: 500; }
+.k-lines-edit li { align-items: center; }
+.k-mini { display: flex; align-items: center; gap: 6px; }
+.k-mini button { width: 34px; height: 34px; border-radius: 50%; border: 1.5px solid var(--line-strong); background: #fff; font-size: 18px; font-weight: 700; color: var(--blue); cursor: pointer; }
+.k-mini b { min-width: 18px; text-align: center; }
+.k-modal .opt-choice { padding: 15px 14px; font-size: 18px; }
