@@ -1,7 +1,7 @@
 // 처음 온 사람에게 보여 주는 사용법 안내 (주문 화면).
 // 화면의 버튼 하나씩 밝게 비추고 설명을 붙인다. 언제든 '건너뛰기'로 끌 수 있고,
 // 위쪽 '사용법' 버튼을 누르면 다시 볼 수 있다. 한 번 보거나 건너뛰면 이 브라우저에서는 다시 저절로 안 뜬다.
-import { $, esc } from './ui.js?v=3';
+import { $, esc } from './ui.js?v=4';
 
 const SEEN_KEY = 'fund-tour-seen-v1';
 
@@ -12,7 +12,7 @@ const STEPS = [
     text: '처음이라면 30초만 보고 가세요. 화면에서 무엇을 누르면 되는지 하나씩 알려 드릴게요.',
   },
   {
-    target: () => document.querySelector('.board-row:not(.sold) .stepper'),
+    target: () => document.querySelector('.board-row:not(.sold) .stepper, .board-row:not(.sold) .opt-add'),
     title: '메뉴 담기',
     text: '+를 누르면 하나씩 담겨요. 여러 개를 살 땐 숫자 칸을 눌러 개수를 바로 적어도 돼요.',
   },

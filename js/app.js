@@ -6,8 +6,9 @@ import {
   $, $$, won, esc, timeText, badge, toast, errText, askNotify, notify,
   openModal, closeModal, registerSW, forgotHelp, STATUS, STATUS_FLOW, STATUS_MESSAGE, PAYMENT, CATEGORY,
   bankAccount, roomOptions, cleanRooms, etaFor, etaText, clockText, orderTarget, orderName,
-} from './ui.js?v=3';
-import { startTour, maybeStartTour } from './tour.js?v=3';
+  hasOptions, cartLine, itemLabel, optionPicker,
+} from './ui.js?v=4';
+import { startTour, maybeStartTour } from './tour.js?v=4';
 
 setPage('order');
 registerSW();
@@ -195,10 +196,10 @@ function openProfile(first) {
 store.watchSettings(s => { state.settings = s || {}; renderBanners(); renderCart(); });
 store.watchMenu(list => {
   state.menu = list;
-  // 품절됐거나 삭제된 메뉴는 장바구니에서 뺀다
-  for (const id of Object.keys(state.cart)) {
-    const m = list.find(x => x.id === id);
-    if (!m || m.soldOut) delete state.cart[id];
+  // 품절됐거나 삭제된 메뉴, 옵션이 바뀌어서 맞지 않는 줄은 장바구니에서 뺀다
+  for (const key of Object.keys(state.cart)) {
+    const line = cartLine(list, key);
+    if (!line || line.m.soldOut) delete state.cart[key];
   }
   saveCart();
   renderMenu();
@@ -224,16 +225,19 @@ function renderMenu() {
       <h2 class="board-cat">${esc(CATEGORY[cat] || cat)}</h2>
       <ul class="board-list">
       ${items.map(m => {
-        const q = state.cart[m.id] || 0;
+        const opt = hasOptions(m);
+        const q = opt ? menuQty(m.id) : (state.cart[m.id] || 0);
         return `
         <li class="board-row ${m.soldOut ? 'sold' : ''} ${q ? 'in-cart' : ''}" data-id="${esc(m.id)}">
           <img class="board-img" src="${esc(menuImage(m))}" alt="" loading="lazy">
           <div class="board-main">
             <span class="board-name">${esc(m.name)}</span>
             ${m.description ? `<span class="board-desc">${esc(m.description)}</span>` : ''}
-            <span class="board-price">${won(m.price)}</span>
+            <span class="board-price">${won(m.price)}${opt ? '<span class="opt-from">부터, 옵션 있음</span>' : ''}</span>
+            ${opt && !m.soldOut ? optLines(m.id) : ''}
           </div>
-          ${m.soldOut ? '<span class="soldtag">품절</span>' : `
+          ${m.soldOut ? '<span class="soldtag">품절</span>' : opt ? `
+          <button class="btn primary small opt-add" data-opt="${esc(m.id)}">${q ? '더 담기' : '옵션 고르기'}</button>` : `
           <div class="stepper ${q ? 'has' : ''}">
             <button data-act="minus" aria-label="${esc(m.name)} 빼기" ${q ? '' : 'disabled'}>−</button>
             <input class="qty" type="number" inputmode="numeric" min="0" max="${MAX_QTY}" value="${q || ''}" placeholder="0" aria-label="${esc(m.name)} 개수">
@@ -245,10 +249,40 @@ function renderMenu() {
     </section>`).join('');
 }
 
+// 옵션이 있는 메뉴: 담은 줄마다 옵션과 개수를 따로 보여 준다
+const menuQty = id => cartItems().filter(i => i.id === id).reduce((s, i) => s + i.qty, 0);
+function optLines(id) {
+  const lines = cartItems().filter(i => i.id === id);
+  if (!lines.length) return '';
+  return `<ul class="opt-lines">${lines.map(i => `
+    <li data-key="${esc(i.key)}">
+      <span class="opt-line-name">${esc(i.opt || '기본')}</span>
+      <span class="opt-line-price">${won(i.price)}</span>
+      <span class="stepper has mini">
+        <button data-act="minus" aria-label="${esc(itemLabel(i))} 빼기">−</button>
+        <b>${i.qty}</b>
+        <button data-act="plus" aria-label="${esc(itemLabel(i))} 더하기">+</button>
+      </span>
+    </li>`).join('')}</ul>`;
+}
+
 $('#menuList').addEventListener('click', e => {
+  const optBtn = e.target.closest('button[data-opt]');
+  if (optBtn) {
+    const m = state.menu.find(x => x.id === optBtn.dataset.opt);
+    if (!m || m.soldOut) return;
+    return optionPicker(m, {
+      max: MAX_QTY,
+      onAdd: (key, n, line) => {
+        state.cart[key] = Math.min((state.cart[key] || 0) + n, MAX_QTY);
+        saveCart(); renderMenu(); renderCart();
+        toast(`${itemLabel(line)} ${n}개를 담았어요.`, 'good');
+      },
+    });
+  }
   const btn = e.target.closest('button[data-act]');
   if (!btn) return;
-  const id = btn.closest('.board-row').dataset.id;
+  const id = btn.closest('[data-key]')?.dataset.key || btn.closest('.board-row').dataset.id;
   const q = state.cart[id] || 0;
   if (btn.dataset.act === 'plus') state.cart[id] = Math.min(q + 1, MAX_QTY);
   else if (q <= 1) delete state.cart[id];
@@ -276,12 +310,12 @@ $('#menuList').addEventListener('change', e => { if (e.target.matches('input.qty
 $('#menuList').addEventListener('focusin', e => { if (e.target.matches('input.qty')) e.target.select(); });
 $('#menuList').addEventListener('keydown', e => { if (e.target.matches('input.qty') && e.key === 'Enter') e.target.blur(); });
 
+// 장바구니 줄: { key, id, name, opt, price(옵션 포함 한 개 값), qty }
 function cartItems() {
-  return Object.entries(state.cart).map(([id, qty]) => {
-    const m = state.menu.find(x => x.id === id);
-    return m ? { id, name: m.name, price: Number(m.price) || 0, qty } : null;
-  }).filter(Boolean);
+  return Object.entries(state.cart).map(([key, qty]) => cartLine(state.menu, key, qty)).filter(Boolean);
 }
+// 주문 기록에 넣을 물품. 옵션이 있으면 opt(보여 줄 글자)와 key(다시 담기용)를 같이 남긴다
+const orderItem = ({ key, id, name, opt, price, qty }) => (opt ? { id, name, opt, key, price, qty } : { id, name, price, qty });
 const cartTotal = () => cartItems().reduce((s, i) => s + i.price * i.qty, 0);
 
 function renderCart() {
@@ -311,7 +345,7 @@ function openCheckout() {
   const m = openModal(`
     <h2>주문서</h2>
     <ul class="summary">
-      ${items.map(i => `<li><span>${esc(i.name)} × ${i.qty}</span><span>${won(i.price * i.qty)}</span></li>`).join('')}
+      ${items.map(i => `<li><span>${esc(itemLabel(i))} × ${i.qty}</span><span>${won(i.price * i.qty)}</span></li>`).join('')}
       <li class="sum-coupon hidden" id="sumCoupon"><span>쿠폰 할인</span><span></span></li>
       <li class="total"><span>낼 금액</span><span id="sumTotal">${won(cartTotal())}</span></li>
     </ul>
@@ -383,7 +417,7 @@ function openCheckout() {
       payment: f.get('payment'),
       cashGiven: Number(f.get('cashGiven')) || 0,
       note: (f.get('note') || '').trim(),
-      items: cartItems().map(({ id, name, price, qty }) => ({ id, name, price, qty })),
+      items: cartItems().map(orderItem),
       total: cartTotal(),
       etaMin: etaFor(state.settings, f.get('how') === 'pickup').minutes,
     };
@@ -436,7 +470,7 @@ function showDone(order) {
           <span class="ticket-sub">${clockText(orderTarget(order))}쯤 ${order.pickup ? '나와요' : '도착해요'}</span>
         </div>
         <div class="ticket-body">
-          <ul class="ticket-items">${order.items.map(i => `<li><span>${esc(i.name)}</span><span>${esc(i.qty)}개</span></li>`).join('')}</ul>
+          <ul class="ticket-items">${order.items.map(i => `<li><span>${esc(itemLabel(i))}</span><span>${esc(i.qty)}개</span></li>`).join('')}</ul>
           ${discountLines(order)}
           <div class="ticket-foot"><span>${esc(how)}</span><strong>${won(order.total)}</strong></div>
           <div class="ticket-pay">${esc(PAYMENT[order.payment])}</div>
@@ -520,7 +554,7 @@ function renderOrders() {
         <header><span class="pay-tag">${esc(PAYMENT[o.payment] || o.payment)}</span><span class="time">${timeText(o.createdAt)}</span></header>
         ${steps}
         ${etaLine(o)}
-        <ul class="items">${(o.items || []).map(i => `<li><span>${esc(i.name)}</span><span>${esc(i.qty)}개</span></li>`).join('')}</ul>
+        <ul class="items">${(o.items || []).map(i => `<li><span>${esc(itemLabel(i))}</span><span>${esc(i.qty)}개</span></li>`).join('')}</ul>
         <div class="meta">
           <span>${o.pickup ? '부스 픽업' : esc(o.location)}</span>
           ${o.payment === 'transfer' ? `<span>${o.paid ? '입금 확인됨' : '입금 확인 전'}</span>` : ''}
@@ -632,12 +666,14 @@ $('#orderList').addEventListener('click', async e => {
     const o = state.orders.find(x => x.id === again);
     let added = 0, missing = 0;
     (o?.items || []).forEach(i => {
-      const m = state.menu.find(x => x.id === i.id);
-      if (!m || m.soldOut) { missing++; return; }
-      state.cart[i.id] = Math.min((state.cart[i.id] || 0) + (Number(i.qty) || 1), MAX_QTY); added++;
+      // 옵션까지 똑같이 다시 담는다. 메뉴나 옵션이 바뀌어서 없으면 뺀다
+      const key = i.key || i.id;
+      const line = cartLine(state.menu, key);
+      if (!line || line.m.soldOut) { missing++; return; }
+      state.cart[key] = Math.min((state.cart[key] || 0) + (Number(i.qty) || 1), MAX_QTY); added++;
     });
     saveCart(); renderMenu(); renderCart(); showTab('menu');
-    toast(added ? `장바구니에 담았어요.${missing ? ` (${missing}개는 품절이라 뺐어요)` : ''}` : '그 메뉴는 지금 없어요.', added ? 'good' : 'error');
+    toast(added ? `장바구니에 담았어요.${missing ? ` (${missing}개는 품절이거나 메뉴가 바뀌어서 뺐어요)` : ''}` : '그 메뉴는 지금 없어요.', added ? 'good' : 'error');
     return;
   }
   const forget = e.target.closest('[data-forget]')?.dataset.forget;

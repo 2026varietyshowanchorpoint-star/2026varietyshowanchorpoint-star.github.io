@@ -234,3 +234,113 @@ export function forgotHelp() {
       </div>
     </details>`;
 }
+
+/* ---------- 메뉴 옵션 ----------
+   menu.options = [{ name: '맛', pick: 'one' | 'many', choices: [{ name: '슈크림', price: 0 }, ...] }]
+   pick 'one': 하나를 꼭 고른다 (처음엔 첫 번째가 골라져 있다). 'many': 여러 개 골라도 되고 안 골라도 된다.
+   choice.price는 기본 가격에 더하는 돈이다 (0이면 추가 금액 없음).
+   장바구니는 '메뉴id|그룹1선택/그룹2선택1+선택2' 같은 키로 줄을 나눈다. 옵션이 없으면 키는 그냥 메뉴 id다. */
+export const MAX_OPTION_GROUPS = 6;
+export const MAX_OPTION_CHOICES = 12;
+
+export function menuOptions(m) {
+  return (Array.isArray(m && m.options) ? m.options : [])
+    .map(g => ({
+      name: String(g.name || '').trim(),
+      pick: g.pick === 'many' ? 'many' : 'one',
+      choices: (Array.isArray(g.choices) ? g.choices : [])
+        .map(c => ({ name: String(c.name || '').trim(), price: Math.max(0, Math.round(Number(c.price) || 0)) }))
+        .filter(c => c.name),
+    }))
+    .filter(g => g.name && g.choices.length);
+}
+export const hasOptions = m => menuOptions(m).length > 0;
+
+// picks: 그룹 순서대로 고른 선택지 이름 배열들 [['슈크림'], ['치즈', '설탕']]
+export function lineKey(id, picks = []) {
+  if (!picks.some(a => a && a.length)) return id;
+  return id + '|' + picks.map(a => (a || []).map(encodeURIComponent).join('+')).join('/');
+}
+
+// 장바구니 키를 실제 줄로 바꾼다. 메뉴가 없어졌거나 옵션이 바뀌어서 맞지 않으면 null
+export function cartLine(menu, key, qty = 1) {
+  const [id, rest = ''] = String(key).split('|');
+  const m = menu.find(x => x.id === id);
+  if (!m) return null;
+  const groups = menuOptions(m);
+  const parts = rest ? rest.split('/') : [];
+  if (parts.length > groups.length) return null;
+  const chosen = [];
+  for (let gi = 0; gi < groups.length; gi++) {
+    const g = groups[gi];
+    const names = parts[gi] ? parts[gi].split('+').map(s => { try { return decodeURIComponent(s); } catch (e) { return s; } }) : [];
+    if (g.pick === 'one' && names.length !== 1) return null;
+    for (const n of names) {
+      const c = g.choices.find(x => x.name === n);
+      if (!c) return null;
+      chosen.push(c);
+    }
+  }
+  const price = (Number(m.price) || 0) + chosen.reduce((s, c) => s + c.price, 0);
+  return { key, id, m, name: m.name, opt: chosen.map(c => c.name).join(', '), price, qty };
+}
+
+// 주문 기록에 들어간 물품 이름. 옵션이 있으면 괄호로 붙인다
+export const itemLabel = i => (i && i.opt ? `${i.name} (${i.opt})` : (i && i.name) || '');
+
+const plusWon = p => (p ? `+${won(p)}` : '추가 금액 없음');
+
+// 옵션 고르기 창. onAdd(key, qty, line)
+export function optionPicker(m, { qty = 1, max = 99, addLabel = '담기', onAdd, picks: start } = {}) {
+  const groups = menuOptions(m);
+  const box = openModal(`
+    <div class="opt-pick">
+      <h2>${esc(m.name)}</h2>
+      <p class="muted">기본 ${won(m.price)}</p>
+      <form class="form" data-r="optForm">
+        ${groups.map((g, gi) => `
+          <fieldset class="opt-group">
+            <legend>${esc(g.name)} <span>${g.pick === 'one' ? '하나 고르기' : '여러 개 골라도 돼요'}</span></legend>
+            ${g.choices.map((c, ci) => {
+              const on = start ? (start[gi] || []).includes(c.name) : (g.pick === 'one' && ci === 0);
+              return `<label class="opt-choice"><input type="${g.pick === 'one' ? 'radio' : 'checkbox'}" name="g${gi}" value="${esc(c.name)}" ${on ? 'checked' : ''}><span class="opt-name">${esc(c.name)}</span><span class="opt-price">${plusWon(c.price)}</span></label>`;
+            }).join('')}
+          </fieldset>`).join('')}
+        <div class="opt-qty">
+          <span>개수</span>
+          <div class="stepper has">
+            <button type="button" data-q="-1" aria-label="하나 빼기">−</button>
+            <input class="qty" type="number" inputmode="numeric" min="1" max="${max}" value="${qty}" aria-label="개수">
+            <button type="button" data-q="1" aria-label="하나 더하기">+</button>
+          </div>
+        </div>
+        <button class="btn primary wide" type="submit" data-r="optAdd"></button>
+        <button class="btn ghost wide" type="button" data-r="optClose">닫기</button>
+      </form>
+    </div>`);
+  const f = $('[data-r=optForm]', box);
+  const qtyIn = $('input.qty', f);
+  const picks = () => groups.map((g, gi) => $$(`input[name=g${gi}]:checked`, f).map(x => x.value));
+  const count = () => Math.min(max, Math.max(1, Math.floor(Number(qtyIn.value)) || 1));
+  const sync = () => {
+    const line = cartLine([m], lineKey(m.id, picks()));
+    $('[data-r=optAdd]', f).textContent = `${addLabel} · ${won((line ? line.price : Number(m.price) || 0) * count())}`;
+  };
+  f.addEventListener('change', e => { if (e.target === qtyIn) qtyIn.value = count(); sync(); });
+  f.addEventListener('input', sync);
+  f.addEventListener('click', e => {
+    const b = e.target.closest('[data-q]');
+    if (b) { qtyIn.value = Math.min(max, Math.max(1, count() + Number(b.dataset.q))); sync(); }
+    if (e.target.closest('[data-r=optClose]')) closeModal();
+  });
+  f.onsubmit = ev => {
+    ev.preventDefault();
+    const key = lineKey(m.id, picks());
+    const line = cartLine([m], key, count());
+    if (!line) return toast('옵션을 골라 주세요.', 'error');
+    closeModal();
+    onAdd && onAdd(key, count(), line);
+  };
+  sync();
+  return box;
+}
