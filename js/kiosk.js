@@ -6,9 +6,9 @@
 import { SHOP } from './config.js';
 import { menuImage } from './menu-images.js';
 import { store, DEMO, PREVIEW, setPage, isDeveloper, normCouponCode, priceOrder } from './store.js?v=3';
-import { $, $$, esc, won, toast, errText, openModal, closeModal, CATEGORY, etaFor, etaText, clockText,
-  hasOptions, cartLine, itemLabel, optionPicker } from './ui.js?v=4';
-import { loginGate, deniedGate } from './panels.js?v=7';
+import { $, $$, esc, won, toast, errText, openModal, closeModal, CATEGORY, etaFor, etaText, clockText, bankQr,
+  hasOptions, cartLine, itemLabel, optionPicker } from './ui.js?v=5';
+import { loginGate, deniedGate } from './panels.js?v=8';
 
 setPage('kiosk');
 
@@ -175,7 +175,7 @@ function openCheckout() {
           ${SHOP.bankInfo ? '<label class="k-pay-opt"><input type="radio" name="pay" value="transfer"><b>계좌이체</b><span>지금 계좌로 보내요</span></label>' : ''}
           <label class="k-pay-opt"><input type="radio" name="pay" value="credit"><b>외상</b><span>나중에 펀드 담당자에게 내요</span></label>
         </fieldset>
-        <p class="bank hidden" id="kBank">보낼 계좌 <strong>${esc(SHOP.bankInfo || '')}</strong><br>입금자명은 학년 반 이름으로 해 주세요.</p>
+        <div class="bank hidden" id="kBank">보낼 계좌 <strong>${esc(SHOP.bankInfo || '')}</strong><br>입금자명은 학년 반 이름으로 해 주세요.${bankQr({ big: true })}</div>
         <label>쿠폰 코드 (있으면)
           <div class="k-code">
             <input name="code" maxlength="12" placeholder="예: K7QM-3XPD" autocapitalize="characters" spellcheck="false">
@@ -276,7 +276,7 @@ let doneTimer = null;
 function showDone(o) {
   const payText = {
     cash: `받을 때 부스에서 현금 <b>${won(o.total)}</b>을 내 주세요.`,
-    transfer: `<b>${won(o.total)}</b>을 아래 계좌로 보내 주세요.<br><b>${esc(SHOP.bankInfo || '')}</b><br>입금자명은 학년 반 이름으로 해 주세요.`,
+    transfer: `<b>${won(o.total)}</b>을 아래 계좌로 보내 주세요.<br><b>${esc(SHOP.bankInfo || '')}</b><br>입금자명은 학년 반 이름으로 해 주세요.${bankQr({ big: true })}`,
     credit: `외상으로 적어 뒀어요. <b>${won(o.total)}</b>은 나중에 펀드 담당자에게 내 주세요.`,
   }[o.payment] || '';
   const m = openModal(`

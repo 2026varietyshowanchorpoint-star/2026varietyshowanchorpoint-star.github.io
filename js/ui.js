@@ -127,6 +127,12 @@ export function bankAccount(info = SHOP.bankInfo) {
   const copy = m ? m[1].trim() : info;
   return `<span class="acct"><strong>${esc(info)}</strong><button type="button" class="copy-btn" data-copy="${esc(copy)}">복사</button></span>`;
 }
+// 계좌 QR (김강현 우리은행). 은행 앱 QR 스캔으로 찍으면 된다. big은 키오스크처럼 다른 폰으로 찍을 때
+export const BANK_QR = 'images/bank-qr.png?v=1';
+export function bankQr({ big = false } = {}) {
+  if (!SHOP.bankInfo) return '';
+  return `<figure class="bank-qr${big ? ' big' : ''}"><img src="${BANK_QR}" alt="계좌 QR 코드" width="${big ? 200 : 132}" height="${big ? 200 : 132}"><figcaption>${big ? '폰 은행 앱으로 이 QR을 찍어서 보내도 돼요' : '다른 폰이나 은행 앱으로 QR을 찍어서 보내도 돼요'}</figcaption></figure>`;
+}
 export async function copyText(text) {
   try { await navigator.clipboard.writeText(text); return true; } catch (e) { /* 아래 방법으로 */ }
   const ta = document.createElement('textarea');

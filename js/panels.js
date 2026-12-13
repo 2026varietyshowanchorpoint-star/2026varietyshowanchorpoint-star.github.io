@@ -4,7 +4,7 @@ import { SHOP } from './config.js';
 import { store, normCouponCode } from './store.js?v=3';
 import { MENU_IMAGES, menuImage } from './menu-images.js';
 import { $, $$, won, esc, forgotHelp, openModal, closeModal, timeText, badge, toast, errText, notify, beep, STATUS, PAYMENT, WALKUP_PAY, CATEGORY, DAYS, cleanRooms, roomLabel, ETA_STEPS, staffEta, autoEtaMinutes, etaText, clockText,
-  menuOptions, hasOptions, cartLine, itemLabel, optionPicker, MAX_OPTION_GROUPS, MAX_OPTION_CHOICES } from './ui.js?v=4';
+  menuOptions, hasOptions, cartLine, itemLabel, optionPicker, MAX_OPTION_GROUPS, MAX_OPTION_CHOICES } from './ui.js?v=5';
 
 /* ---------- 로그인 화면 (펀드/개발자 공통) ---------- */
 

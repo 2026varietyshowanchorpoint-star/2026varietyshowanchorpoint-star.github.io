@@ -5,10 +5,10 @@ import { store, DEMO, PREVIEW, setPage, validEmail, inAppBrowser, isSchoolEmail,
 import {
   $, $$, won, esc, timeText, badge, toast, errText, askNotify, notify,
   openModal, closeModal, registerSW, forgotHelp, STATUS, STATUS_FLOW, STATUS_MESSAGE, PAYMENT, CATEGORY,
-  bankAccount, roomOptions, cleanRooms, etaFor, etaText, clockText, orderTarget, orderName,
+  bankAccount, bankQr, roomOptions, cleanRooms, etaFor, etaText, clockText, orderTarget, orderName,
   hasOptions, cartLine, itemLabel, optionPicker,
-} from './ui.js?v=4';
-import { startTour, maybeStartTour } from './tour.js?v=4';
+} from './ui.js?v=5';
+import { startTour, maybeStartTour } from './tour.js?v=5';
 
 setPage('order');
 registerSW();
@@ -365,7 +365,7 @@ function openCheckout() {
         <label class="radio"><input type="radio" name="payment" value="credit" required>외상<span class="pay-hint">나중에 내기</span></label>
       </fieldset>
       <div id="bankBox" class="bank hidden">${SHOP.bankInfo
-        ? `입금 계좌 ${bankAccount()}<br>입금자명은 학년 반 이름으로 해 주세요.`
+        ? `입금 계좌 ${bankAccount()}<br>입금자명은 학년 반 이름으로 해 주세요.${bankQr()}`
         : '계좌 정보는 담당자가 곧 안내할게요.'}</div>
       <div id="creditBox" class="bank hidden">지금은 안 내도 돼요. 나중에 펀드 담당자에게 현금으로 주거나 계좌로 보내 주세요.${SHOP.bankInfo ? `<br>${bankAccount()}` : ''}</div>
       <label id="changeBox" class="hidden">거스름돈이 필요하면 낼 금액을 적어 주세요<input name="cashGiven" type="number" min="0" step="100" placeholder="예: 10000"></label>
@@ -477,7 +477,7 @@ function showDone(order) {
         </div>
       </div>
       <p class="muted">주문 취소는 3분 안에만 할 수 있어요.</p>
-      ${order.payment === 'transfer' ? `<p class="bank">${SHOP.bankInfo ? `입금 계좌 ${bankAccount()}` : '계좌 정보는 담당자가 곧 안내할게요.'}</p>` : ''}
+      ${order.payment === 'transfer' ? `<div class="bank">${SHOP.bankInfo ? `입금 계좌 ${bankAccount()}${bankQr()}` : '계좌 정보는 담당자가 곧 안내할게요.'}</div>` : ''}
       ${order.payment === 'credit' ? `<p class="bank">외상이에요. 나중에 펀드 담당자에게 내거나 계좌로 보내 주세요.${SHOP.bankInfo ? `<br>${bankAccount()}` : ''}</p>` : ''}
       <p class="muted">${order.pickup ? '음식이 나오면 알려 드릴게요. 부스에서 학년 반 이름을 말해 주세요.' : '배달을 출발하면 알려 드릴게요.'} 주문이 많으면 시간이 바뀔 수 있어요.</p>
     </div>
