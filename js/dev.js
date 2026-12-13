@@ -9,6 +9,20 @@ import {
 
 setPage('dev');
 
+// 댓글·매일 사진 알림 소리: 주문 알림(배달의민족 소리)과 헷갈리지 않게 짧은 기본 '띵' 소리를 낸다
+let dingCtx;
+function ding() {
+  try {
+    dingCtx = dingCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = dingCtx.createOscillator(), g = dingCtx.createGain();
+    o.connect(g); g.connect(dingCtx.destination);
+    o.frequency.value = 880;
+    g.gain.setValueAtTime(0.2, dingCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, dingCtx.currentTime + 0.5);
+    o.start(); o.stop(dingCtx.currentTime + 0.5);
+  } catch (e) { /* 소리를 못 내는 브라우저는 그냥 넘어간다 */ }
+}
+
 const TYPE = { login: '로그인', signup: '회원가입', session: '재방문', logout: '로그아웃' };
 const METHOD = { google: '구글', email: '이메일', demo: '데모' };
 const PAGE = { order: '학생 주문', fund: '펀드', dev: '개발자' };
@@ -200,7 +214,7 @@ function onComments(list) {
       const first = added[0];
       const line = `${first.name || '익명'} (${commentPage(first.page)}): ${String(first.text || '').slice(0, 60)}`;
       toast(added.length > 1 ? `새 댓글 ${added.length}개. ${line}` : `새 댓글. ${line}`);
-      if ($('#cmtNotify').checked) { beep(); notify('벌티 웹사이트 새 댓글', line); }
+      if ($('#cmtNotify').checked) { ding(); notify('벌티 웹사이트 새 댓글', line); }
     }
   }
   st.seenComments = ids;
@@ -253,7 +267,7 @@ function onDaily(list) {
       const first = added[0];
       const line = `${first.name || first.email} (${first.email}): ${String(first.caption || '설명 없음').slice(0, 60)}`;
       toast(added.length > 1 ? `새 사진 ${added.length}장. ${line}` : `새 사진. ${line}`);
-      if ($('#dailyNotify').checked) { beep(); notify('매일 사진에 새 사진', line); }
+      if ($('#dailyNotify').checked) { ding(); notify('매일 사진에 새 사진', line); }
     }
   }
   st.seenDaily = ids;
