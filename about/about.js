@@ -39,6 +39,9 @@ function photo(file, hint, cls = '', zoom = true) {
 function slotText(value, hint, tag = 'p', cls = '') {
   return has(value) ? `<${tag} class="${cls}">${lines(value)}</${tag}>` : `<${tag} class="${cls} blank">${esc(hint)}</${tag}>`;
 }
+function slotInline(value, hint) {
+  return has(value) ? lines(value) : `<span class="blank-inline">${esc(hint)}</span>`;
+}
 function slotPhoto(file, hint, cls = '', zoom = true) {
   return has(file) ? photo(file, hint, cls, zoom) : `<div class="photo-box ${cls}"><span>${esc(hint)}</span></div>`;
 }
@@ -55,15 +58,10 @@ function sectionTitle(t) {
 }
 
 // ---------- 공통: 머리, 꼬리, 사진 크게 보기 ----------
-// 첫 페이지에서 내용이 비어서 숨긴 칸은 메뉴에서도 뺀다
-const homeHasGreeting = () => has(VERSE?.text) || has(GREETING.text) || has(GREETING.name);
-const homeHasHistory = () => has(HISTORY_INTRO.intro) || has(HISTORY_INTRO.text) || has(HISTORY_INTRO.finale)
-  || HISTORY.some(h => has(h.desc) || (h.posters || []).some(p => has(p.photo) || has(p.title)));
-
 function header(current) {
   const links = [
-    ...(homeHasGreeting() ? [['./#greeting', '대표 말씀', 'greeting']] : []),
-    ...(homeHasHistory() ? [['./#history', '역사', 'history']] : []),
+    ['./#greeting', '대표 말씀', 'greeting'],
+    ['./#history', '역사', 'history'],
     ['./#teams', '팀 소개', 'teams'],
     ...GRADE_LIST.map(g => [`${g}.html`, `${g}학년`, g]),
     ['daily.html', '매일 사진', 'daily'],
@@ -95,38 +93,31 @@ function footer() {
 function speechCard({ tag, name, role, photoFile, body, hint }) {
   return `
     <article class="speech-card">
-      ${has(photoFile) ? `<div class="speech-photo">${photo(photoFile, '프로필 사진', 'r23')}</div>` : ''}
+      <div class="speech-photo">${slotPhoto(photoFile, '프로필 사진 넣을 자리', 'r23')}</div>
       <div class="speech-info">
         ${tag ? `<span class="stage-tag">${esc(tag)}</span>` : ''}
-        ${has(name) ? `<div class="speech-name">${lines(name)}${has(role) ? ` <span class="speech-role">${lines(role)}</span>` : ''}</div>` : ''}
-        ${text(body, hint, 'div', 'speech-text')}
+        <div class="speech-name">${slotInline(name, '이름')}${role !== undefined ? ` <span class="speech-role">${slotInline(role, '직함')}</span>` : ''}</div>
+        ${slotText(body, hint, 'div', 'speech-text')}
       </div>
     </article>`;
 }
 
 // ---------- 첫 페이지 ----------
 function renderHome() {
-  // 역사: 설명이나 포스터(사진 또는 제목)가 있는 시기만 보여 준다
-  const posterOk = p => has(p.photo) || has(p.title);
-  const timeline = HISTORY.filter(h => has(h.desc) || (h.posters || []).some(posterOk)).map(h => {
-    const posters = (h.posters || []).filter(posterOk);
-    return `
+  const timeline = HISTORY.map(h => `
     <div class="tl-item">
-      ${text(h.period, '시기 제목 (예: 2015년 ~ 2019년)', 'div', 'tl-period')}
-      ${text(h.desc, '이 시기에 있었던 일', 'p', 'tl-desc')}
-      ${posters.length ? `<div class="tl-posters">
-        ${posters.map(p => `
+      ${slotText(h.period, '시기 제목 (예: 2015년 ~ 2019년)', 'div', 'tl-period')}
+      ${slotText(h.desc, '이 시기에 있었던 일', 'p', 'tl-desc')}
+      <div class="tl-posters">
+        ${(h.posters || []).map(p => `
           <div class="tl-poster">
-            ${photo(p.photo, '포스터', 'tl-photo')}
-            ${has(p.title) ? `<div class="tl-title">${lines(p.title)}</div>` : ''}
-            ${has(p.year) ? `<div class="tl-year">${lines(p.year)}</div>` : ''}
+            ${slotPhoto(p.photo, '포스터 넣을 자리', 'tl-photo')}
+            <div class="tl-title">${slotInline(p.title, '제목')}</div>
+            <div class="tl-year">${slotInline(p.year, '연도')}</div>
           </div>`).join('')}
-      </div>` : ''}
-      ${posters.length > 3 ? '<p class="tl-hint">옆으로 넘기면 포스터를 더 볼 수 있어요</p>' : ''}
-    </div>`;
-  }).join('');
-  const hasHistory = homeHasHistory();
-  const hasGreeting = homeHasGreeting();
+      </div>
+      ${(h.posters || []).length > 3 ? '<p class="tl-hint">옆으로 넘기면 포스터를 더 볼 수 있어요</p>' : ''}
+    </div>`).join('');
 
   const teams = TEAMS.map(t => {
     const rows = [];
@@ -136,16 +127,16 @@ function renderHome() {
       rows.push(`<div class="team-row"><b><a href="${g}.html">${g}학년</a></b><div>${names(list)}</div></div>`);
     return `
       <article class="team-card${t.byGrade ? ' full' : t.wide ? ' wide' : ''}">
-        ${text(t.name, '팀 이름', 'div', 'role')}
+        ${slotText(t.name, '팀 이름', 'div', 'role')}
         ${has(t.what) ? `<p class="team-what">${esc(t.what)}</p>` : ''}
-        ${rows.length ? `<div class="team-people">${rows.join('')}</div>` : ''}
+        <div class="team-people">${rows.join('') || '<p class="blank">팀원 빈칸</p>'}</div>
       </article>`;
   }).join('');
 
   const grades = GRADE_LIST.map(g => `
     <a class="grade-card" href="${g}.html">
       <span class="grade-num">${g}</span><span class="grade-label">학년</span>
-      ${has(GRADES[g]?.theme) ? `<span class="grade-theme">${lines(GRADES[g].theme)}</span>` : ''}
+      <span class="grade-theme">${slotInline(GRADES[g]?.theme, '주제 빈칸')}</span>
       <span class="grade-go">자세히 보기</span>
     </a>`).join('');
 
@@ -153,38 +144,41 @@ function renderHome() {
   ${header('home')}
 
   <section id="home" class="hero">
-    ${has(SHOW.logo) || has(SHOW.poster) ? `<div class="hero-art">
-      ${has(SHOW.logo) ? `<img class="hero-logo" src="${esc(src(SHOW.logo))}" alt="${esc(SHOW.title)} 로고">` : ''}
-      ${has(SHOW.poster) ? `<img class="hero-poster" src="${esc(src(SHOW.poster))}" alt="${esc(SHOW.title)} 포스터" data-zoom>` : ''}
-    </div>` : ''}
-    <div class="hero-info${has(SHOW.logo) || has(SHOW.poster) ? '' : ' solo'}">
-      ${has(SHOW.logo) || has(SHOW.poster) ? '' : `<p class="hero-kicker">${esc(SHOW.title)}</p>`}
-      ${text(SHOW.subtitle, '올해 버라이어티 쇼 주제', 'p', 'hero-sub')}
+    <div class="hero-art">
+      ${has(SHOW.logo)
+        ? `<img class="hero-logo" src="${esc(src(SHOW.logo))}" alt="${esc(SHOW.title)} 로고">`
+        : '<div class="hero-slot hero-slot--logo">로고 넣을 자리</div>'}
+      ${has(SHOW.poster)
+        ? `<img class="hero-poster" src="${esc(src(SHOW.poster))}" alt="${esc(SHOW.title)} 포스터" data-zoom>`
+        : '<div class="hero-slot hero-slot--poster">포스터 넣을 자리</div>'}
+    </div>
+    <div class="hero-info">
+      ${slotText(SHOW.subtitle, '올해 버라이어티 쇼 주제', 'p', 'hero-sub')}
       ${has(SHOW.question) ? `<p class="hero-question">${lines(SHOW.question)}</p>` : ''}
-      ${has(SHOW.date) || has(SHOW.place) ? `<p class="hero-when">${[SHOW.date, SHOW.place].filter(has).map(lines).join(' &middot; ')}</p>` : ''}
+      <p class="hero-when">${slotInline(SHOW.date, '날짜')} &middot; ${slotInline(SHOW.place, '장소')}</p>
     </div>
   </section>
 
-  ${hasGreeting ? `<section id="greeting" class="alt">
+  <section id="greeting" class="alt">
     ${sectionTitle('대표 말씀')}
     <div class="narrow">
       ${has(VERSE?.text) ? `<blockquote class="verse"><p>${lines(VERSE.text)}</p><cite>${esc(VERSE.ref || '')}</cite></blockquote>` : ''}
       ${has(GREETING.text) || has(GREETING.name) ? speechCard({ name: GREETING.name, role: GREETING.role, photoFile: GREETING.photo, body: GREETING.text, hint: '' }) : ''}
     </div>
-  </section>` : ''}
+  </section>
 
-  ${hasHistory ? `<section id="history">
+  <section id="history">
     ${sectionTitle('역사')}
     <div class="history-body">
-      ${text(HISTORY_INTRO.intro, '역사 첫 줄 (예: 20XX년에 시작해 올해로 N번째 버라이어티 쇼입니다)', 'p', 'history-lead')}
-      ${text(HISTORY_INTRO.text, '버라이어티 쇼가 어떤 공연인지 설명')}
+      ${slotText(HISTORY_INTRO.intro, '역사 첫 줄 (예: 20XX년에 시작해 올해로 N번째 버라이어티 쇼입니다)', 'p', 'history-lead')}
+      ${slotText(HISTORY_INTRO.text, '버라이어티 쇼가 어떤 공연인지 설명')}
     </div>
     <div class="history-timeline">${timeline}</div>
     <div class="history-body">
-      ${has(HISTORY_INTRO.finale) ? `<div class="history-divider"></div>` : ''}
-      ${text(HISTORY_INTRO.finale, '마지막 문단 (예: 그렇게 이어져 온 올해의 무대가 ...입니다)', 'p', 'history-finale')}
+      <div class="history-divider"></div>
+      ${slotText(HISTORY_INTRO.finale, '마지막 문단 (예: 그렇게 이어져 온 올해의 무대가 ...입니다)', 'p', 'history-finale')}
     </div>
-  </section>` : ''}
+  </section>
 
   <section id="teams" class="alt">
     ${sectionTitle('팀 소개')}
@@ -199,7 +193,6 @@ function renderHome() {
   </section>
 
   ${footer()}`;
-  document.querySelectorAll('body > section:not(.hero)').forEach((s, i) => s.classList.toggle('alt', i % 2 === 0));
   document.title = `${SHOW.title} 소개`;
 }
 
