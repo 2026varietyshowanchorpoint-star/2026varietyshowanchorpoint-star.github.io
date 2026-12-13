@@ -3,7 +3,7 @@ import {
   COMMENTS_ON, watchPage, addComment,
   DAILY_ON, watchUser, signInSchool, signOutSchool, watchDaily, addDailyPost, deleteMyPost,
 } from './comments.js?v=8';
-import { startTranslate } from './i18n.js?v=3';
+import { startTranslate } from './i18n.js?v=4';
 
 const GRADE_LIST = [7, 8, 9, 10, 11, 12];
 
@@ -507,8 +507,14 @@ function viewerHtml() {
         <h4 class="viewer-head">댓글 <span class="viewer-count"></span></h4>
         <ul class="comment-list"></ul>
         <form class="comment-form" autocomplete="off">
+          <fieldset class="comment-role">
+            <legend>누가 쓰나요?</legend>
+            <label><input type="radio" name="role" value="student"><span>학생</span></label>
+            <label><input type="radio" name="role" value="parent"><span>학부모</span></label>
+            <label><input type="radio" name="role" value="teacher"><span>선생님</span></label>
+          </fieldset>
           <div class="comment-who">
-            <input name="name" maxlength="20" placeholder="이름 (예: 9학년 김OO 엄마)" aria-label="이름">
+            <input name="name" maxlength="20" placeholder="학생, 학부모, 선생님 중 먼저 골라 주세요" aria-label="이름" disabled>
             <label class="anon"><input type="checkbox" name="anon"> 익명</label>
           </div>
           <textarea name="text" maxlength="500" rows="3" placeholder="응원의 한마디를 남겨 주세요" aria-label="댓글 내용"></textarea>
@@ -587,13 +593,33 @@ function startComments(page) {
   const nameIn = form.elements.name, anonIn = form.elements.anon, textIn = form.elements.text;
   const msg = form.querySelector('.form-msg');
   try { nameIn.value = localStorage.getItem('bulti-comment-name') || ''; } catch (e) { /* 무시 */ }
-  anonIn.addEventListener('change', () => { nameIn.disabled = anonIn.checked; });
+  // 학생/학부모/선생님을 먼저 고르면 이름 칸이 열리고, 고른 것에 맞는 예시가 보인다 (고른 값은 저장하지 않고 화면에만 쓴다)
+  const NAME_HINT = { student: '이름 (예: 11B 김강현)', parent: '이름 (예: 000의 부모)', teacher: '이름 (예: 000 선생님)' };
+  const role = () => (form.querySelector('input[name=role]:checked') || {}).value || '';
+  const syncName = () => {
+    const r = role();
+    nameIn.placeholder = NAME_HINT[r] || '학생, 학부모, 선생님 중 먼저 골라 주세요';
+    nameIn.disabled = anonIn.checked || !r;
+  };
+  try {
+    const saved = localStorage.getItem('bulti-comment-role');
+    const pick = saved && form.querySelector(`input[name=role][value="${saved}"]`);
+    if (pick) pick.checked = true;
+  } catch (e) { /* 무시 */ }
+  form.querySelector('.comment-role').addEventListener('change', () => {
+    syncName();
+    try { localStorage.setItem('bulti-comment-role', role()); } catch (e) { /* 무시 */ }
+    if (!nameIn.disabled) nameIn.focus();
+  });
+  anonIn.addEventListener('change', syncName);
+  syncName();
 
   form.addEventListener('submit', async e => {
     e.preventDefault();
     const text = textIn.value.trim();
     const name = anonIn.checked ? '' : nameIn.value.trim();
     if (!text) { msg.textContent = '댓글 내용을 적어 주세요'; textIn.focus(); return; }
+    if (!anonIn.checked && !role()) { msg.textContent = '학생, 학부모, 선생님 중 하나를 먼저 골라 주세요'; return; }
     if (!anonIn.checked && !name) { msg.textContent = '이름을 적거나 익명을 골라 주세요'; nameIn.focus(); return; }
     const btn = form.querySelector('button[type=submit]');
     btn.disabled = true; msg.textContent = '올리는 중...';

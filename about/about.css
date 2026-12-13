@@ -243,6 +243,13 @@ body.no-scroll { overflow: hidden; }
 .comment p { margin-top: 4px; font-size: .9rem; color: var(--text-dark); line-height: 1.7; }
 .comment-empty { padding: 24px 0; text-align: center; color: var(--text-faint); font-size: .88rem; font-style: italic; }
 .comment-form { border-top: 1px solid #dfe5f3; padding-top: 12px; display: grid; gap: 8px; }
+.comment-role { border: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.comment-role legend { float: left; margin-right: 4px; font-size: .86rem; color: var(--text-soft); }
+.comment-role label { cursor: pointer; }
+.comment-role input { position: absolute; opacity: 0; pointer-events: none; }
+.comment-role span { display: inline-block; padding: 5px 14px; border: 1px solid var(--card-border); border-radius: 999px; font-size: .86rem; color: var(--text-dark); background: var(--white); }
+.comment-role input:checked + span { background: var(--main); border-color: var(--main); color: var(--white); }
+.comment-role input:focus-visible + span { outline: 2px solid var(--main-light); outline-offset: 2px; }
 .comment-who { display: flex; gap: 10px; align-items: center; }
 .comment-who input[name=name] { flex: 1; min-width: 0; }
 .comment-form input[name=name], .comment-form textarea { font: inherit; font-size: .9rem; color: var(--text-dark); border: 1px solid var(--card-border); border-radius: 8px; padding: 8px 10px; background: var(--off-white); width: 100%; }
