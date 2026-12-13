@@ -35,6 +35,14 @@ function photo(file, hint, cls = '', zoom = true) {
   return `<div class="photo-box has-photo ${cls}"><img src="${esc(src(file))}" alt="${esc(hint)}" loading="lazy"${zoom ? ' data-zoom' : ''}></div>`;
 }
 
+// 학년 페이지처럼 나중에 꼭 채울 칸은 비어 있어도 점선 자리를 남겨 둔다
+function slotText(value, hint, tag = 'p', cls = '') {
+  return has(value) ? `<${tag} class="${cls}">${lines(value)}</${tag}>` : `<${tag} class="${cls} blank">${esc(hint)}</${tag}>`;
+}
+function slotPhoto(file, hint, cls = '', zoom = true) {
+  return has(file) ? photo(file, hint, cls, zoom) : `<div class="photo-box ${cls}"><span>${esc(hint)}</span></div>`;
+}
+
 function names(list) {
   return String(list || '').split(',').map(n => n.trim()).filter(Boolean)
     .map(n => `<span class="name">${esc(n)}</span>`).join('');
@@ -247,7 +255,6 @@ function renderGrade(g) {
   const prev = GRADE_LIST[idx - 1], next = GRADE_LIST[idx + 1];
   popItems = {};
 
-  // 등장인물
   // 학년 대표: 그 학년을 대표하는 학생 두 명. 사진이나 한마디가 있으면 눌러서 본다
   const repList = (d.reps || []).filter(p => has(p.name));
   const reps = repList.map((p, i) => {
@@ -259,7 +266,7 @@ function renderGrade(g) {
     <${tag} class="leader-chip rep-chip${more ? '' : ' plain'}"${more ? ` type="button" data-pop="${key}"` : ''}>
       <b>${esc(p.name)}</b>
     </${tag}>`;
-  }).join('');
+  }).join('') || [1, 2].map(() => '<div class="leader-chip rep-chip plain"><span class="blank-inline">학년 대표 이름</span></div>').join('');
   const repClick = repList.some(p => has(p.text) || has(p.photo));
 
   // 학년 리더: 단체 사진 + 이름/닉네임 카드, 누르면 얼굴 사진과 한마디
@@ -279,8 +286,8 @@ function renderGrade(g) {
   const leaderClick = people.some(p => has(p.text) || has(p.photo));
 
   const photoList = (d.photos || []).filter(p => has(p.photo));
-  const photos = photoList.map(p => `<div class="photo-scene">${photoCard(`grade-${g}`, p)}</div>`).join('');
-  const nothingYet = !has(d.story) && !reps && !people.length && !photos;
+  const photos = photoList.map(p => `<div class="photo-scene">${photoCard(`grade-${g}`, p)}</div>`).join('')
+    || `<div class="photo-scene">${slotPhoto('', '사진 넣을 자리', 'r32')}</div>`;
 
   document.body.innerHTML = `
 ${header(g)}
@@ -290,33 +297,33 @@ ${header(g)}
   <h1 class="grade-title"><span>${g}</span>학년</h1>
   ${text(d.theme, '학년 주제', 'p', 'hero-sub')}
   ${has(d.themeMore) ? `<p class="hero-more">${lines(d.themeMore)}</p>` : ''}
-  ${has(d.cover) ? `<div class="grade-cover">${photo(d.cover, `${g}학년 대표 사진`, 'cover')}</div>` : ''}
+  <div class="grade-cover">${slotPhoto(d.cover, `${g}학년 전체 사진 넣을 자리`, 'cover')}</div>
 </section>
 
-${has(d.story) ? `<section id="story">
+<section id="story">
   ${sectionTitle('무대 소개')}
   <div class="history-body">
-    ${text(d.story, '이 학년 무대의 대략적인 줄거리(시놉시스)', 'p', 'story')}
+    ${slotText(d.story, '이 학년 무대의 대략적인 줄거리(시놉시스)가 들어갈 자리', 'p', 'story')}
   </div>
-</section>` : ''}
+</section>
 
-${reps ? `<section id="reps">
+<section id="reps">
   ${sectionTitle(`${g}학년 대표`)}
   <p class="section-hint">${g}학년을 대표하는 학생이에요${repClick ? '. 이름을 누르면 한마디를 볼 수 있어요' : ''}</p>
   <div class="leader-chips rep-chips">${reps}</div>
-</section>` : ''}
+</section>
 
-${people.length ? `<section id="leaders">
+<section id="leaders">
   ${sectionTitle(`${g}학년 리더`)}
   ${leaderClick ? '<p class="section-hint">이름을 누르면 한마디를 볼 수 있어요</p>' : ''}
-  ${has(d.leaders?.photo) ? `<article class="group-card">
-    ${photo(d.leaders.photo, `${g}학년 리더 단체 사진`, 'group')}
+  <article class="group-card">
+    ${slotPhoto(d.leaders?.photo, `${g}학년 리더 단체 사진 넣을 자리`, 'group')}
     <div class="group-title">${g}학년 리더</div>
-  </article>` : ''}
-  <div class="leader-chips">${chips}</div>
-</section>` : ''}
+  </article>
+  ${chips ? `<div class="leader-chips">${chips}</div>` : ''}
+</section>
 
-${photos ? `<section id="photos">
+<section id="photos">
   ${sectionTitle('사진')}
   <p class="section-hint">사진을 누르면 크게 보고 댓글을 남길 수 있어요</p>
   <div class="photo-pano">
@@ -324,9 +331,7 @@ ${photos ? `<section id="photos">
     ${photoList.length > 1 ? `<button class="pano-nav prev" type="button" aria-label="이전 사진">&#8249;</button>
     <button class="pano-nav next" type="button" aria-label="다음 사진">&#8250;</button>` : ''}
   </div>
-</section>` : ''}
-
-${nothingYet ? `<section class="soon"><p>${g}학년 무대 소개는 준비하고 있어요. 공연이 가까워지면 사진과 함께 채워질 거예요.</p></section>` : ''}
+</section>
 
 <nav class="pager">
   ${prev ? `<a href="${prev}.html">&#8249; ${prev}학년</a>` : '<a href="./">&#8249; 처음으로</a>'}
