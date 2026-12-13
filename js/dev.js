@@ -353,7 +353,7 @@ function renderUsers() {
     <tr data-uid="${esc(u.uid)}">
       <td>${esc(u.email || '(없음)')}</td>
       <td>${esc([u.name, u.student].filter(Boolean).join(' / '))}</td>
-      <td>${dev ? '<span class="badge badge-purple">개발자 (고정)</span>' : st.staff.includes((u.email || '').toLowerCase()) ? '<span class="badge badge-green">펀드 (이메일 등록)</span>' : `
+      <td>${dev ? '<span class="badge badge-purple">개발자 (고정)</span>' : `${st.staff.includes((u.email || '').toLowerCase()) ? '<span class="badge badge-green">펀드 (이메일 등록)</span> ' : ''}
         <select data-role>
           ${Object.entries(ROLE).map(([k, v]) => `<option value="${k}" ${(u.role || '') === k ? 'selected' : ''}>${v}</option>`).join('')}
         </select>`}</td>
