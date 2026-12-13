@@ -8,7 +8,7 @@ import { menuImage } from './menu-images.js';
 import { store, DEMO, PREVIEW, setPage, isDeveloper, normCouponCode, priceOrder } from './store.js?v=3';
 import { $, $$, esc, won, toast, errText, openModal, closeModal, CATEGORY, etaFor, etaText, clockText,
   hasOptions, cartLine, itemLabel, optionPicker } from './ui.js?v=4';
-import { loginGate, deniedGate } from './panels.js?v=6';
+import { loginGate, deniedGate } from './panels.js?v=7';
 
 setPage('kiosk');
 

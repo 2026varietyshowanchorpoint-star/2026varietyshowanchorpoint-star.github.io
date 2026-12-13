@@ -4,8 +4,8 @@ import { DEVELOPER_EMAILS, firebaseConfig } from './config.js';
 import { store, DEMO, PREVIEW, setPage, isDeveloper, validEmail } from './store.js?v=3';
 import { $, esc, timeText, toast, errText, beep, notify, askNotify } from './ui.js?v=4';
 import {
-  loginGate, deniedGate, mountOrders, mountMenu, mountSettings, mountAccounting, mountWalkup, renderStats, tabs, downloadCsv, download, today,
-} from './panels.js?v=6';
+  loginGate, deniedGate, mountOrders, mountMenu, mountSettings, mountAccounting, mountWalkup, renderStats, tabs, downloadCsv, download, today, setExportAllowed,
+} from './panels.js?v=7';
 
 setPage('dev');
 
@@ -52,6 +52,7 @@ store.onAuth(u => {
   $('#devList').innerHTML = DEVELOPER_EMAILS.map(e => `<li>${esc(e)}</li>`).join('');
   $('#demoCard').classList.toggle('hidden', !DEMO);
 
+  setExportAllowed(true);   // 이 페이지는 개발자만 들어온다
   st.ordersPanel = mountOrders($('#tab-orders'), {
     dev: true,
     onOrders: list => { if (!$('#tab-stats').classList.contains('hidden')) renderStats($('#tab-stats'), list); },

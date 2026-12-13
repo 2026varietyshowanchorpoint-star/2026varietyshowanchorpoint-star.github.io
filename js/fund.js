@@ -2,7 +2,7 @@
 // 들어올 수 있는 사람: role이 'fund'인 사용자, 개발자
 import { store, DEMO, PREVIEW, setPage, isDeveloper } from './store.js?v=3';
 import { $, esc, toast, askNotify } from './ui.js?v=4';
-import { loginGate, deniedGate, mountOrders, mountMenu, mountSettings, mountAccounting, mountWalkup, renderStats, tabs } from './panels.js?v=6';
+import { loginGate, deniedGate, mountOrders, mountMenu, mountSettings, mountAccounting, mountWalkup, renderStats, tabs, setExportAllowed } from './panels.js?v=7';
 
 setPage('fund');
 let mounted = [];
@@ -50,6 +50,7 @@ store.onAuth(async u => {
   $('#app').classList.remove('hidden');
   $('#who').innerHTML = `<span class="role-tag ${dev ? 'dev' : 'fund'}">${dev ? '개발자' : '펀드 담당'}</span>${esc(u.email || '')}`;
   askNotify();
+  setExportAllowed(dev);   // CSV 받기는 개발자만
 
   ordersPanel = mountOrders($('#tab-orders'), {
     onNewCount: n => { const c = $('#newCount'); c.textContent = n; c.classList.toggle('hidden', !n); },

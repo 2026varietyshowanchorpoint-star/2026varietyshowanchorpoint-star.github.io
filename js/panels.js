@@ -608,8 +608,8 @@ export function renderStats(root, orders) {
       <thead><tr><th>메뉴</th><th>수량</th><th>금액</th></tr></thead>
       <tbody>${rows.map(([n, r]) => `<tr><td>${esc(n)}</td><td>${r.qty}</td><td>${won(r.amount)}</td></tr>`).join('') || '<tr><td colspan="3">아직 없음</td></tr>'}</tbody>
     </table>
-    <button class="btn" data-r="csv">주문 전체 CSV로 받기</button>`;
-  $('[data-r=csv]', root).onclick = () => downloadCsv(`펀드주문_${today()}.csv`,
+    ${exportAllowed ? '<button class="btn" data-r="csv">주문 전체 CSV로 받기</button>' : ''}`;
+  if (exportAllowed) $('[data-r=csv]', root).onclick = () => downloadCsv(`펀드주문_${today()}.csv`,
     ['번호', '시간', '상태', '학년반이름', '위치', '메뉴', '총액', '결제', '입금확인', '낸 금액', '요청사항', '이메일'],
     [...orders].reverse().map(o => [
       o.number, new Date(o.createdAt).toLocaleString('ko-KR'), STATUS[o.status]?.label || o.status, o.student, o.location,
@@ -966,6 +966,12 @@ export function mountWalkup(root) {
   return { unsub };
 }
 
+/* ---------- CSV 받기 권한 ----------
+   주문 CSV(이름·이메일·금액이 다 들어 있다)는 개발자만 받을 수 있다.
+   페이지가 로그인한 사람이 개발자인지 확인하고 setExportAllowed(true)를 부른다. 기본은 막힘. */
+let exportAllowed = false;
+export function setExportAllowed(v) { exportAllowed = !!v; }
+
 /* ---------- 회계 정리 ---------- */
 
 // 결제방법별로 묶은 장부. 한 줄 = 주문 하나 (반 이름, 주문 내용, 수량, 총 가격, 결제방법).
@@ -974,7 +980,7 @@ export function mountAccounting(root) {
     <div class="toolbar row-wrap">
       <div class="chips" data-r="pay"></div>
       <label class="radio inline-check"><input type="checkbox" data-r="cancel"> 취소 주문 포함</label>
-      <button class="btn small" data-r="csv">회계 CSV 받기</button>
+      ${exportAllowed ? '<button class="btn small" data-r="csv">회계 CSV 받기</button>' : ''}
     </div>
     <div data-r="body"></div>`;
   const st = { orders: [], pay: 'all', withCancel: false };
@@ -1038,7 +1044,7 @@ export function mountAccounting(root) {
 
   R('pay').addEventListener('click', e => { const f = e.target.closest('[data-f]')?.dataset.f; if (f) { st.pay = f; render(); } });
   R('cancel').addEventListener('change', e => { st.withCancel = e.target.checked; render(); });
-  R('csv').onclick = () => downloadCsv(`회계정리_${today()}.csv`,
+  if (exportAllowed) R('csv').onclick = () => downloadCsv(`회계정리_${today()}.csv`,
     ['번호', '반 이름', '주문 내용', '수량', '총 가격', '결제방법', '요일', '현장', '상태'],
     visible().map(o => [o.number, o.student, itemsText(o), qtyOf(o), o.total, PAYMENT[o.payment] || o.payment, o.day || '', o.source === 'walkup' ? 'O' : o.source === 'kiosk' ? '키오스크' : '', STATUS[o.status]?.label || o.status]));
 
@@ -1051,6 +1057,7 @@ export function mountAccounting(root) {
 export function today() { return new Date().toISOString().slice(0, 10); }
 
 export function downloadCsv(name, head, rows) {
+  if (!exportAllowed) return toast('CSV는 개발자만 받을 수 있어요.', 'error');
   const cell = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const text = [head.map(cell).join(','), ...rows.map(r => r.map(cell).join(','))].join('\n');
   // 엑셀에서 한글이 안 깨지게 BOM을 붙인다
