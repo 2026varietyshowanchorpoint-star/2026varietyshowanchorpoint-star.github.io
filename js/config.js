@@ -24,9 +24,9 @@ export const PREVIEW = false;
 
 // 개발자 이메일. 여기 적힌 구글 계정은 역할과 상관없이 모든 권한을 갖는다.
 // firestore.rules 맨 위의 developerEmails() 목록도 똑같이 맞춰야 한다.
+// 개발자는 김강현 한 명뿐이다. 펀드 공용 계정(부스 패드)은 개발자가 아니라 키오스크 역할 + 펀드 담당 이메일로 들어온다.
 export const DEVELOPER_EMAILS = [
   'kanghyeon0229@gmail.com',
-  '2026varietyshowanchorpoint@gmail.com'
 ];
 
 // Firebase 콘솔 > 프로젝트 설정 > 내 앱(웹)에서 복사한 값. 비밀값이 아니라서 공개돼도 괜찮다.
