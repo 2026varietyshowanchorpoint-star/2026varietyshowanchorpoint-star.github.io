@@ -119,8 +119,8 @@ export const TEAMS = [
 // theme: 주제 (학년 페이지 맨 위 큰 글씨, 첫 화면 학년 카드에도 나온다)
 // themeMore: 주제 설명 (학년 페이지에서 주제 바로 밑에 작게 나온다). 줄을 바꾸려면 \n
 // story: 무대 소개 (대략적인 시놉시스) / cover: 학년 페이지 맨 위 큰 사진 (가로 사진, 그 학년 사진)
-// characters: 등장인물. role(배역), name(맡은 학생), photo(세로 사진, 없어도 됨), desc(인물 소개나 대사). 누르면 desc가 나온다
-// parts: 학년 학생별 역할 (뮤지컬 파트 구분처럼). name(역할 이름, 예: 연기, 댄스, 소품), what(하는 일), members(이름은 쉼표로 구분)
+// reps: 학년 대표. 그 학년을 대표하는 학생 두 명. name(이름), photo(얼굴 사진, 없어도 됨), text(한마디, 없어도 됨)
+//   사진이나 한마디가 있으면 이름을 눌러서 볼 수 있다. 이름을 비워 두면 학년 대표 칸이 안 보인다
 // leaders: 학년 리더. photo는 단체 사진(가로).
 //   people: 리더 한 명씩. name(이름), nick(닉네임, 이름 아래 작게 나온다), photo(단체 사진에서 얼굴만 자른 사진), text(한마디)
 //   이름을 누르면 얼굴 사진과 한마디가 뜬다. people을 비워 두면 팀 소개(TEAMS)의 학년 리더 명단이 이름만 나온다
@@ -132,14 +132,9 @@ function emptyGrade() {
     themeMore: '',
     story: '',
     cover: '',
-    characters: [
-      { role: '', name: '', photo: '', desc: '' },
-      { role: '', name: '', photo: '', desc: '' },
-      { role: '', name: '', photo: '', desc: '' },
-    ],
-    parts: [
-      { name: '', what: '', members: '' },
-      { name: '', what: '', members: '' },
+    reps: [
+      { name: '', photo: '', text: '' },
+      { name: '', photo: '', text: '' },
     ],
     leaders: { photo: '', people: [] },
     photos: [
@@ -298,11 +293,9 @@ export const GRADES = {
 //   theme: '우주 정거장',
 //   story: '7학년이 ...',
 //   cover: G(7, '대표.png'),
-//   characters: [
-//     { role: '선장', name: '홍길동', photo: '', desc: '...' },
-//   ],
-//   parts: [
-//     { name: '연기', what: '대사 있는 배역', members: '홍길동, 김철수' },
+//   reps: [
+//     { name: '홍길동', photo: G(7, '홍길동.png'), text: '...' },
+//     { name: '김철수', photo: '', text: '' },
 //   ],
 //   leaders: {
 //     photo: L(7, '단체.png'),

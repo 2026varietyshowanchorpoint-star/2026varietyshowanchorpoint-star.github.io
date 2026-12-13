@@ -1,9 +1,9 @@
-import { SHOW, VERSE, GREETING, HISTORY_INTRO, HISTORY, TEAMS, GRADES } from './data.js?v=12';
+import { SHOW, VERSE, GREETING, HISTORY_INTRO, HISTORY, TEAMS, GRADES } from './data.js?v=13';
 import {
   COMMENTS_ON, watchPage, addComment,
   DAILY_ON, watchUser, signInSchool, signOutSchool, watchDaily, addDailyPost, deleteMyPost,
 } from './comments.js?v=8';
-import { startTranslate } from './i18n.js?v=4';
+import { startTranslate } from './i18n.js?v=5';
 
 const GRADE_LIST = [7, 8, 9, 10, 11, 12];
 
@@ -14,23 +14,24 @@ function esc(s) {
 function has(v) { return String(v ?? '').trim() !== ''; }
 function lines(s) { return esc(String(s).trim()).replace(/\n/g, '<br>'); }
 
-// 글이 있으면 글, 없으면 점선 빈칸
+// 글이 있으면 글, 없으면 아무것도 안 보인다.
+// (예전에는 점선 "빈칸"을 보여 줬는데, 보러 온 학부모에게 공사 중처럼 보여서 숨긴다. data.js에 채우면 바로 나온다)
+// hint는 data.js를 채울 때 참고하라고 남겨 둔 설명이다.
 function text(value, hint, tag = 'p', cls = '') {
-  if (has(value)) return `<${tag} class="${cls}">${lines(value)}</${tag}>`;
-  return `<${tag} class="${cls} blank">${esc(hint)}</${tag}>`;
+  return has(value) ? `<${tag} class="${cls}">${lines(value)}</${tag}>` : '';
 }
 function inline(value, hint) {
-  return has(value) ? lines(value) : `<span class="blank-inline">${esc(hint)}</span>`;
+  return has(value) ? lines(value) : '';
 }
 
-// 사진: 파일 이름이 있으면 img/파일, 없으면 점선 "사진 넣을 자리"
+// 사진: 파일 이름이 있으면 img/파일, 없으면 아무것도 안 보인다
 // 'logo.png' → img/logo.png, 'daily/1215-1.jpg' → img/daily/1215-1.jpg
 function src(file) {
   const f = String(file).trim();
   return /^(https?:)?\/\//.test(f) || f.startsWith('/') || f.startsWith('../') ? f : `img/${f}`;
 }
 function photo(file, hint, cls = '', zoom = true) {
-  if (!has(file)) return `<div class="photo-box ${cls}"><span>${esc(hint)}</span></div>`;
+  if (!has(file)) return '';
   return `<div class="photo-box has-photo ${cls}"><img src="${esc(src(file))}" alt="${esc(hint)}" loading="lazy"${zoom ? ' data-zoom' : ''}></div>`;
 }
 
@@ -46,10 +47,15 @@ function sectionTitle(t) {
 }
 
 // ---------- 공통: 머리, 꼬리, 사진 크게 보기 ----------
+// 첫 페이지에서 내용이 비어서 숨긴 칸은 메뉴에서도 뺀다
+const homeHasGreeting = () => has(VERSE?.text) || has(GREETING.text) || has(GREETING.name);
+const homeHasHistory = () => has(HISTORY_INTRO.intro) || has(HISTORY_INTRO.text) || has(HISTORY_INTRO.finale)
+  || HISTORY.some(h => has(h.desc) || (h.posters || []).some(p => has(p.photo) || has(p.title)));
+
 function header(current) {
   const links = [
-    ['./#greeting', '대표 말씀', 'greeting'],
-    ['./#history', '역사', 'history'],
+    ...(homeHasGreeting() ? [['./#greeting', '대표 말씀', 'greeting']] : []),
+    ...(homeHasHistory() ? [['./#history', '역사', 'history']] : []),
     ['./#teams', '팀 소개', 'teams'],
     ...GRADE_LIST.map(g => [`${g}.html`, `${g}학년`, g]),
     ['daily.html', '매일 사진', 'daily'],
@@ -81,10 +87,10 @@ function footer() {
 function speechCard({ tag, name, role, photoFile, body, hint }) {
   return `
     <article class="speech-card">
-      <div class="speech-photo">${photo(photoFile, '프로필 사진 넣을 자리', 'r23')}</div>
+      ${has(photoFile) ? `<div class="speech-photo">${photo(photoFile, '프로필 사진', 'r23')}</div>` : ''}
       <div class="speech-info">
         ${tag ? `<span class="stage-tag">${esc(tag)}</span>` : ''}
-        <div class="speech-name">${inline(name, '이름')}${role !== undefined ? ` <span class="speech-role">${inline(role, '직함')}</span>` : ''}</div>
+        ${has(name) ? `<div class="speech-name">${lines(name)}${has(role) ? ` <span class="speech-role">${lines(role)}</span>` : ''}</div>` : ''}
         ${text(body, hint, 'div', 'speech-text')}
       </div>
     </article>`;
@@ -92,20 +98,27 @@ function speechCard({ tag, name, role, photoFile, body, hint }) {
 
 // ---------- 첫 페이지 ----------
 function renderHome() {
-  const timeline = HISTORY.map(h => `
+  // 역사: 설명이나 포스터(사진 또는 제목)가 있는 시기만 보여 준다
+  const posterOk = p => has(p.photo) || has(p.title);
+  const timeline = HISTORY.filter(h => has(h.desc) || (h.posters || []).some(posterOk)).map(h => {
+    const posters = (h.posters || []).filter(posterOk);
+    return `
     <div class="tl-item">
       ${text(h.period, '시기 제목 (예: 2015년 ~ 2019년)', 'div', 'tl-period')}
       ${text(h.desc, '이 시기에 있었던 일', 'p', 'tl-desc')}
-      <div class="tl-posters">
-        ${(h.posters || []).map(p => `
+      ${posters.length ? `<div class="tl-posters">
+        ${posters.map(p => `
           <div class="tl-poster">
-            ${photo(p.photo, '포스터 넣을 자리', 'tl-photo')}
-            <div class="tl-title">${inline(p.title, '제목')}</div>
-            <div class="tl-year">${inline(p.year, '연도')}</div>
+            ${photo(p.photo, '포스터', 'tl-photo')}
+            ${has(p.title) ? `<div class="tl-title">${lines(p.title)}</div>` : ''}
+            ${has(p.year) ? `<div class="tl-year">${lines(p.year)}</div>` : ''}
           </div>`).join('')}
-      </div>
-      ${(h.posters || []).length > 3 ? '<p class="tl-hint">옆으로 넘기면 포스터를 더 볼 수 있어요</p>' : ''}
-    </div>`).join('');
+      </div>` : ''}
+      ${posters.length > 3 ? '<p class="tl-hint">옆으로 넘기면 포스터를 더 볼 수 있어요</p>' : ''}
+    </div>`;
+  }).join('');
+  const hasHistory = homeHasHistory();
+  const hasGreeting = homeHasGreeting();
 
   const teams = TEAMS.map(t => {
     const rows = [];
@@ -117,14 +130,14 @@ function renderHome() {
       <article class="team-card${t.byGrade ? ' full' : t.wide ? ' wide' : ''}">
         ${text(t.name, '팀 이름', 'div', 'role')}
         ${has(t.what) ? `<p class="team-what">${esc(t.what)}</p>` : ''}
-        <div class="team-people">${rows.join('') || '<p class="blank">팀원 빈칸</p>'}</div>
+        ${rows.length ? `<div class="team-people">${rows.join('')}</div>` : ''}
       </article>`;
   }).join('');
 
   const grades = GRADE_LIST.map(g => `
     <a class="grade-card" href="${g}.html">
       <span class="grade-num">${g}</span><span class="grade-label">학년</span>
-      <span class="grade-theme">${inline(GRADES[g]?.theme, '주제 빈칸')}</span>
+      ${has(GRADES[g]?.theme) ? `<span class="grade-theme">${lines(GRADES[g].theme)}</span>` : ''}
       <span class="grade-go">자세히 보기</span>
     </a>`).join('');
 
@@ -132,30 +145,27 @@ function renderHome() {
   ${header('home')}
 
   <section id="home" class="hero">
-    <div class="hero-art">
-      ${has(SHOW.logo)
-        ? `<img class="hero-logo" src="${esc(src(SHOW.logo))}" alt="${esc(SHOW.title)} 로고">`
-        : '<div class="hero-slot hero-slot--logo">로고 넣을 자리</div>'}
-      ${has(SHOW.poster)
-        ? `<img class="hero-poster" src="${esc(src(SHOW.poster))}" alt="${esc(SHOW.title)} 포스터" data-zoom>`
-        : '<div class="hero-slot hero-slot--poster">포스터 넣을 자리</div>'}
-    </div>
-    <div class="hero-info">
+    ${has(SHOW.logo) || has(SHOW.poster) ? `<div class="hero-art">
+      ${has(SHOW.logo) ? `<img class="hero-logo" src="${esc(src(SHOW.logo))}" alt="${esc(SHOW.title)} 로고">` : ''}
+      ${has(SHOW.poster) ? `<img class="hero-poster" src="${esc(src(SHOW.poster))}" alt="${esc(SHOW.title)} 포스터" data-zoom>` : ''}
+    </div>` : ''}
+    <div class="hero-info${has(SHOW.logo) || has(SHOW.poster) ? '' : ' solo'}">
+      ${has(SHOW.logo) || has(SHOW.poster) ? '' : `<p class="hero-kicker">${esc(SHOW.title)}</p>`}
       ${text(SHOW.subtitle, '올해 버라이어티 쇼 주제', 'p', 'hero-sub')}
       ${has(SHOW.question) ? `<p class="hero-question">${lines(SHOW.question)}</p>` : ''}
-      <p class="hero-when">${inline(SHOW.date, '날짜')} &middot; ${inline(SHOW.place, '장소')}</p>
+      ${has(SHOW.date) || has(SHOW.place) ? `<p class="hero-when">${[SHOW.date, SHOW.place].filter(has).map(lines).join(' &middot; ')}</p>` : ''}
     </div>
   </section>
 
-  <section id="greeting" class="alt">
+  ${hasGreeting ? `<section id="greeting" class="alt">
     ${sectionTitle('대표 말씀')}
     <div class="narrow">
       ${has(VERSE?.text) ? `<blockquote class="verse"><p>${lines(VERSE.text)}</p><cite>${esc(VERSE.ref || '')}</cite></blockquote>` : ''}
       ${has(GREETING.text) || has(GREETING.name) ? speechCard({ name: GREETING.name, role: GREETING.role, photoFile: GREETING.photo, body: GREETING.text, hint: '' }) : ''}
     </div>
-  </section>
+  </section>` : ''}
 
-  <section id="history">
+  ${hasHistory ? `<section id="history">
     ${sectionTitle('역사')}
     <div class="history-body">
       ${text(HISTORY_INTRO.intro, '역사 첫 줄 (예: 20XX년에 시작해 올해로 N번째 버라이어티 쇼입니다)', 'p', 'history-lead')}
@@ -163,10 +173,10 @@ function renderHome() {
     </div>
     <div class="history-timeline">${timeline}</div>
     <div class="history-body">
-      <div class="history-divider"></div>
+      ${has(HISTORY_INTRO.finale) ? `<div class="history-divider"></div>` : ''}
       ${text(HISTORY_INTRO.finale, '마지막 문단 (예: 그렇게 이어져 온 올해의 무대가 ...입니다)', 'p', 'history-finale')}
     </div>
-  </section>
+  </section>` : ''}
 
   <section id="teams" class="alt">
     ${sectionTitle('팀 소개')}
@@ -176,16 +186,17 @@ function renderHome() {
 
   <section id="grades">
     ${sectionTitle('학년별 무대')}
-    <p class="section-hint">학년을 누르면 무대 소개와 등장인물, 연습 사진을 볼 수 있어요</p>
+    <p class="section-hint">학년을 누르면 무대 소개와 학년 대표, 연습 사진을 볼 수 있어요</p>
     <div class="grade-grid">${grades}</div>
   </section>
 
   ${footer()}`;
+  document.querySelectorAll('body > section:not(.hero)').forEach((s, i) => s.classList.toggle('alt', i % 2 === 0));
   document.title = `${SHOW.title} 소개`;
 }
 
 // ---------- 학년 페이지 ----------
-// 순서: 학년 주제·대표 사진 > 무대 소개 > 등장인물 > 학년 역할 > 학년 리더 > 사진
+// 순서: 학년 주제·대표 사진 > 무대 소개 > 학년 대표 > 학년 리더 > 사진
 // 그 학년 학부모가 보러 오는 페이지라서 그 학년 학생들이 먼저 나오고, 학년 리더(윗학년)는 뒤에 나온다.
 
 // 학년 리더 명단: data.js의 leaders.people, 없으면 팀 소개의 학년 리더 이름
@@ -219,7 +230,7 @@ function openPop(key) {
       <h4 class="pop-title">${esc(it.title)}</h4>
       ${has(it.sub) ? `<p class="pop-sub">${esc(it.sub)}</p>` : ''}
     </div>
-    ${has(it.text) ? `<div class="pop-quote">${lines(it.text)}</div>` : `<div class="pop-quote blank">${esc(it.hint)}</div>`}`;
+    ${has(it.text) ? `<div class="pop-quote">${lines(it.text)}</div>` : ''}`;
   pop.classList.add('open');
   document.body.classList.add('no-scroll');
 }
@@ -237,39 +248,39 @@ function renderGrade(g) {
   popItems = {};
 
   // 등장인물
-  const chars = (d.characters?.length ? d.characters : [{}]).map((c, i) => {
-    const key = `char-${i}`;
-    popItems[key] = { title: has(c.role) ? c.role : '배역', sub: has(c.name) ? `맡은 학생: ${c.name}` : '', photo: c.photo, text: c.desc, hint: '인물 소개나 대사가 들어갈 자리' };
+  // 학년 대표: 그 학년을 대표하는 학생 두 명. 사진이나 한마디가 있으면 눌러서 본다
+  const repList = (d.reps || []).filter(p => has(p.name));
+  const reps = repList.map((p, i) => {
+    const key = `rep-${i}`;
+    const more = has(p.text) || has(p.photo);
+    popItems[key] = { title: p.name, sub: `${g}학년 대표`, photo: p.photo, text: p.text };
+    const tag = more ? 'button' : 'div';
     return `
-    <button class="char-card" type="button" data-pop="${key}">
-      ${photo(c.photo, '배역 사진 넣을 자리', 'r23', false)}
-      <span class="char-role">${inline(c.role, '배역')}</span>
-      <span class="char-name">${inline(c.name, '이름')}</span>
-    </button>`;
+    <${tag} class="leader-chip rep-chip${more ? '' : ' plain'}"${more ? ` type="button" data-pop="${key}"` : ''}>
+      <b>${esc(p.name)}</b>
+    </${tag}>`;
   }).join('');
-
-  // 학년 학생별 역할 (뮤지컬 파트 구분처럼)
-  const parts = (d.parts?.length ? d.parts : [{}]).map(p => `
-    <article class="team-card">
-      ${text(p.name, '역할 이름 (예: 연기, 댄스, 소품)', 'div', 'role')}
-      ${has(p.what) ? `<p class="team-what">${esc(p.what)}</p>` : ''}
-      <div class="team-people"><div class="team-row"><div>${has(p.members) ? names(p.members) : '<span class="blank-inline">학생 이름</span>'}</div></div></div>
-    </article>`).join('');
+  const repClick = repList.some(p => has(p.text) || has(p.photo));
 
   // 학년 리더: 단체 사진 + 이름/닉네임 카드, 누르면 얼굴 사진과 한마디
   const people = leaderPeople(g, d);
+  // 한마디나 얼굴 사진이 있는 리더만 눌러서 열린다. 닉네임이 없으면 이름만
   const chips = people.map((p, i) => {
     const key = `leader-${i}`;
-    popItems[key] = { title: p.name, sub: has(p.nick) ? p.nick : '', photo: p.photo, text: p.text, hint: '한마디가 들어갈 자리' };
+    const more = has(p.text) || has(p.photo);
+    popItems[key] = { title: p.name, sub: has(p.nick) ? p.nick : '', photo: p.photo, text: p.text };
+    const tag = more ? 'button' : 'div';
     return `
-    <button class="leader-chip" type="button" data-pop="${key}">
+    <${tag} class="leader-chip${more ? '' : ' plain'}"${more ? ` type="button" data-pop="${key}"` : ''}>
       <b>${esc(p.name)}</b>
-      <span>${has(p.nick) ? esc(p.nick) : '닉네임'}</span>
-    </button>`;
-  }).join('') || '<span class="blank-inline">학년 리더 명단 빈칸</span>';
+      ${has(p.nick) ? `<span>${esc(p.nick)}</span>` : ''}
+    </${tag}>`;
+  }).join('');
+  const leaderClick = people.some(p => has(p.text) || has(p.photo));
 
-  const photos = (d.photos?.length ? d.photos : [{}])
-    .map(p => `<div class="photo-scene">${photoCard(`grade-${g}`, p)}</div>`).join('');
+  const photoList = (d.photos || []).filter(p => has(p.photo));
+  const photos = photoList.map(p => `<div class="photo-scene">${photoCard(`grade-${g}`, p)}</div>`).join('');
+  const nothingYet = !has(d.story) && !reps && !people.length && !photos;
 
   document.body.innerHTML = `
 ${header(g)}
@@ -279,47 +290,43 @@ ${header(g)}
   <h1 class="grade-title"><span>${g}</span>학년</h1>
   ${text(d.theme, '학년 주제', 'p', 'hero-sub')}
   ${has(d.themeMore) ? `<p class="hero-more">${lines(d.themeMore)}</p>` : ''}
-  <div class="grade-cover">${photo(d.cover, `${g}학년 대표 사진 넣을 자리`, 'cover')}</div>
+  ${has(d.cover) ? `<div class="grade-cover">${photo(d.cover, `${g}학년 대표 사진`, 'cover')}</div>` : ''}
 </section>
 
-<section id="story" class="alt">
+${has(d.story) ? `<section id="story">
   ${sectionTitle('무대 소개')}
   <div class="history-body">
-    ${text(d.story, '이 학년 무대의 대략적인 줄거리(시놉시스)가 들어갈 자리', 'p', 'story')}
+    ${text(d.story, '이 학년 무대의 대략적인 줄거리(시놉시스)', 'p', 'story')}
   </div>
-</section>
+</section>` : ''}
 
-<section id="characters">
-  ${sectionTitle('등장인물')}
-  <p class="section-hint">인물을 누르면 소개를 볼 수 있어요</p>
-  <div class="char-grid">${chars}</div>
-</section>
+${reps ? `<section id="reps">
+  ${sectionTitle(`${g}학년 대표`)}
+  <p class="section-hint">${g}학년을 대표하는 학생이에요${repClick ? '. 이름을 누르면 한마디를 볼 수 있어요' : ''}</p>
+  <div class="leader-chips rep-chips">${reps}</div>
+</section>` : ''}
 
-<section id="parts" class="alt">
-  ${sectionTitle(`${g}학년 역할`)}
-  <p class="section-hint">${g}학년 학생들이 맡은 역할이에요</p>
-  <div class="team-grid">${parts}</div>
-</section>
-
-<section id="leaders">
-  ${sectionTitle('학년 리더')}
-  <p class="section-hint">이름을 누르면 한마디를 볼 수 있어요</p>
-  <article class="group-card">
-    ${photo(d.leaders?.photo, `${g}학년 리더 단체 사진 넣을 자리`, 'group')}
+${people.length ? `<section id="leaders">
+  ${sectionTitle(`${g}학년 리더`)}
+  ${leaderClick ? '<p class="section-hint">이름을 누르면 한마디를 볼 수 있어요</p>' : ''}
+  ${has(d.leaders?.photo) ? `<article class="group-card">
+    ${photo(d.leaders.photo, `${g}학년 리더 단체 사진`, 'group')}
     <div class="group-title">${g}학년 리더</div>
-  </article>
+  </article>` : ''}
   <div class="leader-chips">${chips}</div>
-</section>
+</section>` : ''}
 
-<section id="photos" class="alt">
+${photos ? `<section id="photos">
   ${sectionTitle('사진')}
   <p class="section-hint">사진을 누르면 크게 보고 댓글을 남길 수 있어요</p>
   <div class="photo-pano">
     <div class="panorama-wrap"><div class="panorama-track">${photos}</div></div>
-    <button class="pano-nav prev" type="button" aria-label="이전 사진">&#8249;</button>
-    <button class="pano-nav next" type="button" aria-label="다음 사진">&#8250;</button>
+    ${photoList.length > 1 ? `<button class="pano-nav prev" type="button" aria-label="이전 사진">&#8249;</button>
+    <button class="pano-nav next" type="button" aria-label="다음 사진">&#8250;</button>` : ''}
   </div>
-</section>
+</section>` : ''}
+
+${nothingYet ? `<section class="soon"><p>${g}학년 무대 소개는 준비하고 있어요. 공연이 가까워지면 사진과 함께 채워질 거예요.</p></section>` : ''}
 
 <nav class="pager">
   ${prev ? `<a href="${prev}.html">&#8249; ${prev}학년</a>` : '<a href="./">&#8249; 처음으로</a>'}
@@ -328,6 +335,8 @@ ${header(g)}
 
 ${footer()}
 ${popHtml()}`;
+  // 빈 칸을 숨긴 뒤에도 바탕색이 한 칸씩 번갈아 나오게
+  document.querySelectorAll('body > section:not(.hero)').forEach((s, i) => s.classList.toggle('alt', i % 2 === 0));
   document.title = `${g}학년 · ${SHOW.title}`;
   startComments(`grade-${g}`);
 
@@ -341,13 +350,13 @@ ${popHtml()}`;
 
   const wrap = document.querySelector('.panorama-wrap');
   const step = () => (wrap.querySelector('.photo-scene')?.offsetWidth || 300) + 14;
-  document.querySelector('.pano-nav.prev').addEventListener('click', () => wrap.scrollBy({ left: -step(), behavior: 'smooth' }));
-  document.querySelector('.pano-nav.next').addEventListener('click', () => wrap.scrollBy({ left: step(), behavior: 'smooth' }));
+  document.querySelector('.pano-nav.prev')?.addEventListener('click', () => wrap.scrollBy({ left: -step(), behavior: 'smooth' }));
+  document.querySelector('.pano-nav.next')?.addEventListener('click', () => wrap.scrollBy({ left: step(), behavior: 'smooth' }));
 }
 
 // ---------- 댓글 달 수 있는 사진 카드 ----------
 function photoCard(page, p) {
-  if (!has(p.photo)) return photo('', '사진 넣을 자리', 'r32');
+  if (!has(p.photo)) return '';
   const id = `${page}/${String(p.photo).trim()}`;
   return `
     <figure class="pcard" data-photo-id="${esc(id)}" data-src="${esc(src(p.photo))}" data-caption="${esc(p.caption || '')}">
@@ -677,12 +686,11 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') box.classList.remove('open'); });
 
-// 사진 파일 이름이 틀려서 안 열리면 다시 "사진 넣을 자리"로 돌려놓기
+// 사진 파일 이름이 틀려서 안 열리면 깨진 그림 대신 그 칸을 숨긴다 (어떤 파일인지는 콘솔에 남긴다)
 document.querySelectorAll('.photo-box.has-photo img').forEach(img => {
   img.addEventListener('error', () => {
-    const b = img.parentElement;
-    b.classList.remove('has-photo');
-    b.innerHTML = `<span>사진을 못 찾았어요<br>${esc(img.getAttribute('src'))}</span>`;
+    console.warn('사진을 못 찾았어요:', img.getAttribute('src'));
+    img.parentElement.hidden = true;
   });
 });
 

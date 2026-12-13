@@ -179,6 +179,8 @@ function quick(text) {
   if (m) return 'Grade ' + m[1] + ' Leaders';
   m = text.match(/^(\d+)학년 역할$/);
   if (m) return 'Grade ' + m[1] + ' Roles';
+  m = text.match(/^(\d+)학년 대표$/);
+  if (m) return 'Grade ' + m[1] + ' Representatives';
   return null;
 }
 
