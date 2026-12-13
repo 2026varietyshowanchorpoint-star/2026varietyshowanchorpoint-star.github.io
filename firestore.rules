@@ -9,9 +9,8 @@ service cloud.firestore {
   match /databases/{db}/documents {
 
     // ★ 개발자 이메일. js/config.js의 DEVELOPER_EMAILS와 똑같이 맞출 것 (소문자)
-    function developerEmails() { return ['kanghyeon0229@gmail.com',
-'2026varietyshowanchorpoint@gmail.com'
-]; }
+    //   개발자는 김강현 한 명. 펀드 공용 계정은 role 'kiosk' + meta/staff 펀드 담당 이메일로 키오스크와 펀드 담당을 둘 다 쓴다
+    function developerEmails() { return ['kanghyeon0229@gmail.com']; }
 
     function signedIn() { return request.auth != null; }
     // 학교 계정(@his.sc.kr)으로 로그인했는지. 개인 메일로는 주문할 수 없다
