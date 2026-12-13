@@ -1,4 +1,4 @@
-import { SHOW, VERSE, GREETING, HISTORY_INTRO, HISTORY, TEAMS, GRADES } from './data.js?v=13';
+import { SHOW, VERSE, GREETING, HISTORY_INTRO, HISTORY, TEAMS, GRADES } from './data.js?v=14';
 import {
   COMMENTS_ON, watchPage, addComment,
   DAILY_ON, watchUser, signInSchool, signOutSchool, watchDaily, addDailyPost, deleteMyPost,
@@ -231,7 +231,7 @@ function openPop(key) {
       <h4 class="pop-title">${esc(it.title)}</h4>
       ${has(it.sub) ? `<p class="pop-sub">${esc(it.sub)}</p>` : ''}
     </div>
-    ${has(it.text) ? `<div class="pop-quote">${lines(it.text)}</div>` : ''}`;
+    ${has(it.text) ? `<div class="pop-quote">${lines(it.text)}</div>` : `<div class="pop-quote blank">${esc(it.hint || '각오가 들어갈 자리')}</div>`}`;
   pop.classList.add('open');
   document.body.classList.add('no-scroll');
 }
@@ -248,39 +248,33 @@ function renderGrade(g) {
   const prev = GRADE_LIST[idx - 1], next = GRADE_LIST[idx + 1];
   popItems = {};
 
-  // 학년 대표: 그 학년을 대표하는 학생 두 명. 사진이나 한마디가 있으면 눌러서 본다
-  const repList = (d.reps || []).filter(p => has(p.name));
+  // 학년 대표: 그 학년을 대표하는 학생 두 명. 이름 + 역할 카드, 누르면 얼굴 사진과 각오
+  const repList = d.reps?.length ? d.reps : [{}, {}];
   const reps = repList.map((p, i) => {
     const key = `rep-${i}`;
-    const more = has(p.text) || has(p.photo);
-    popItems[key] = { title: p.name, sub: `${g}학년 대표`, photo: p.photo, text: p.text };
-    const tag = more ? 'button' : 'div';
+    popItems[key] = { title: has(p.name) ? p.name : `${g}학년 대표`, sub: has(p.role) ? p.role : '', photo: p.photo, text: p.text, hint: '각오가 들어갈 자리' };
     return `
-    <${tag} class="leader-chip rep-chip${more ? '' : ' plain'}"${more ? ` type="button" data-pop="${key}"` : ''}>
-      <b>${esc(p.name)}</b>
-    </${tag}>`;
-  }).join('') || [1, 2].map(() => '<div class="leader-chip rep-chip plain"><span class="blank-inline">학년 대표 이름</span></div>').join('');
-  const repClick = repList.some(p => has(p.text) || has(p.photo));
+    <button class="leader-chip rep-chip" type="button" data-pop="${key}">
+      <b>${has(p.name) ? esc(p.name) : '<span class="blank-inline">학년 대표 이름</span>'}</b>
+      <span>${has(p.role) ? esc(p.role) : '역할'}</span>
+    </button>`;
+  }).join('');
 
-  // 학년 리더: 단체 사진 + 이름/닉네임 카드, 누르면 얼굴 사진과 한마디
+  // 학년 리더: 단체 사진 + 이름/닉네임 카드, 누르면 얼굴 사진과 각오
   const people = leaderPeople(g, d);
-  // 한마디나 얼굴 사진이 있는 리더만 눌러서 열린다. 닉네임이 없으면 이름만
   const chips = people.map((p, i) => {
     const key = `leader-${i}`;
-    const more = has(p.text) || has(p.photo);
-    popItems[key] = { title: p.name, sub: has(p.nick) ? p.nick : '', photo: p.photo, text: p.text };
-    const tag = more ? 'button' : 'div';
+    popItems[key] = { title: p.name, sub: has(p.nick) ? p.nick : '', photo: p.photo, text: p.text, hint: '각오가 들어갈 자리' };
     return `
-    <${tag} class="leader-chip${more ? '' : ' plain'}"${more ? ` type="button" data-pop="${key}"` : ''}>
+    <button class="leader-chip" type="button" data-pop="${key}">
       <b>${esc(p.name)}</b>
-      ${has(p.nick) ? `<span>${esc(p.nick)}</span>` : ''}
-    </${tag}>`;
+      <span>${has(p.nick) ? esc(p.nick) : '닉네임'}</span>
+    </button>`;
   }).join('');
-  const leaderClick = people.some(p => has(p.text) || has(p.photo));
 
-  const photoList = (d.photos || []).filter(p => has(p.photo));
-  const photos = photoList.map(p => `<div class="photo-scene">${photoCard(`grade-${g}`, p)}</div>`).join('')
-    || `<div class="photo-scene">${slotPhoto('', '사진 넣을 자리', 'r32')}</div>`;
+  // 사진: data.js의 photos 칸 수만큼 옆으로 넘긴다. 빈 칸은 점선 "사진 넣을 자리"
+  const photos = (d.photos?.length ? d.photos : [{}])
+    .map(p => `<div class="photo-scene">${photoCard(`grade-${g}`, p)}</div>`).join('');
 
   document.body.innerHTML = `
 ${header(g)}
@@ -302,13 +296,13 @@ ${header(g)}
 
 <section id="reps">
   ${sectionTitle(`${g}학년 대표`)}
-  <p class="section-hint">${g}학년을 대표하는 학생이에요${repClick ? '. 이름을 누르면 한마디를 볼 수 있어요' : ''}</p>
+  <p class="section-hint">${g}학년을 대표하는 학생이에요. 이름을 누르면 각오를 볼 수 있어요</p>
   <div class="leader-chips rep-chips">${reps}</div>
 </section>
 
 <section id="leaders">
   ${sectionTitle(`${g}학년 리더`)}
-  ${leaderClick ? '<p class="section-hint">이름을 누르면 한마디를 볼 수 있어요</p>' : ''}
+  <p class="section-hint">이름을 누르면 각오를 볼 수 있어요</p>
   <article class="group-card">
     ${slotPhoto(d.leaders?.photo, `${g}학년 리더 단체 사진 넣을 자리`, 'group')}
     <div class="group-title">${g}학년 리더</div>
@@ -321,8 +315,8 @@ ${header(g)}
   <p class="section-hint">사진을 누르면 크게 보고 댓글을 남길 수 있어요</p>
   <div class="photo-pano">
     <div class="panorama-wrap"><div class="panorama-track">${photos}</div></div>
-    ${photoList.length > 1 ? `<button class="pano-nav prev" type="button" aria-label="이전 사진">&#8249;</button>
-    <button class="pano-nav next" type="button" aria-label="다음 사진">&#8250;</button>` : ''}
+    <button class="pano-nav prev" type="button" aria-label="이전 사진">&#8249;</button>
+    <button class="pano-nav next" type="button" aria-label="다음 사진">&#8250;</button>
   </div>
 </section>
 
@@ -348,13 +342,53 @@ ${popHtml()}`;
 
   const wrap = document.querySelector('.panorama-wrap');
   const step = () => (wrap.querySelector('.photo-scene')?.offsetWidth || 300) + 14;
-  document.querySelector('.pano-nav.prev')?.addEventListener('click', () => wrap.scrollBy({ left: -step(), behavior: 'smooth' }));
-  document.querySelector('.pano-nav.next')?.addEventListener('click', () => wrap.scrollBy({ left: step(), behavior: 'smooth' }));
+  document.querySelector('.pano-nav.prev').addEventListener('click', () => wrap.scrollBy({ left: -step(), behavior: 'smooth' }));
+  document.querySelector('.pano-nav.next').addEventListener('click', () => wrap.scrollBy({ left: step(), behavior: 'smooth' }));
+  loopPanorama(wrap);
+}
+
+// 사진 줄을 끝없이 돌게 한다: 마지막 사진 다음에 첫 사진이, 첫 사진 앞에 마지막 사진이 온다.
+// 사진 묶음을 앞뒤로 한 벌씩 복사해 붙이고, 스크롤이 멈추면 가운데 묶음의 같은 자리로 몰래 옮긴다.
+function loopPanorama(wrap) {
+  const track = wrap.querySelector('.panorama-track');
+  const items = [...track.children];
+  if (items.length < 2) return;
+  const copy = () => items.map(n => {
+    const c = n.cloneNode(true);
+    c.classList.add('loop-clone');
+    c.setAttribute('aria-hidden', 'true');
+    c.querySelectorAll('button, a').forEach(b => { b.tabIndex = -1; });
+    return c;
+  });
+  const before = copy();
+  track.prepend(...before);
+  track.append(...copy());
+  const setWidth = () => items[0].offsetLeft - before[0].offsetLeft;
+  const jump = d => {
+    wrap.style.scrollSnapType = 'none';
+    wrap.scrollLeft += d;
+    requestAnimationFrame(() => { wrap.style.scrollSnapType = ''; });
+  };
+  const start = () => {
+    wrap.style.scrollSnapType = 'none';
+    wrap.scrollLeft = items[0].offsetLeft - before[0].offsetLeft - (wrap.clientWidth - items[0].offsetWidth) / 2;
+    requestAnimationFrame(() => { wrap.style.scrollSnapType = ''; });
+  };
+  let timer = null;
+  wrap.addEventListener('scroll', () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      const w = setWidth();
+      if (wrap.scrollLeft < w * 0.5) jump(w);
+      else if (wrap.scrollLeft > w * 1.5) jump(-w);
+    }, 140);
+  }, { passive: true });
+  requestAnimationFrame(start);
 }
 
 // ---------- 댓글 달 수 있는 사진 카드 ----------
 function photoCard(page, p) {
-  if (!has(p.photo)) return '';
+  if (!has(p.photo)) return slotPhoto('', '사진 넣을 자리', 'r32');
   const id = `${page}/${String(p.photo).trim()}`;
   return `
     <figure class="pcard" data-photo-id="${esc(id)}" data-src="${esc(src(p.photo))}" data-caption="${esc(p.caption || '')}">

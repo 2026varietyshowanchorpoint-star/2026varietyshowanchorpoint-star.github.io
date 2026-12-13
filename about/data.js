@@ -119,11 +119,11 @@ export const TEAMS = [
 // theme: 주제 (학년 페이지 맨 위 큰 글씨, 첫 화면 학년 카드에도 나온다)
 // themeMore: 주제 설명 (학년 페이지에서 주제 바로 밑에 작게 나온다). 줄을 바꾸려면 \n
 // story: 무대 소개 (대략적인 시놉시스) / cover: 학년 페이지 맨 위 큰 사진 (가로 사진, 그 학년 사진)
-// reps: 학년 대표. 그 학년을 대표하는 학생 두 명. name(이름), photo(얼굴 사진, 없어도 됨), text(한마디, 없어도 됨)
-//   사진이나 한마디가 있으면 이름을 눌러서 볼 수 있다. 이름을 비워 두면 학년 대표 칸이 안 보인다
+// reps: 학년 대표. 그 학년을 대표하는 학생 두 명. name(이름), role(역할, 이름 아래 작게 나온다), photo(얼굴 사진), text(각오)
+//   이름을 누르면 얼굴 사진과 각오가 뜬다
 // leaders: 학년 리더. photo는 단체 사진(가로).
-//   people: 리더 한 명씩. name(이름), nick(닉네임, 이름 아래 작게 나온다), photo(단체 사진에서 얼굴만 자른 사진), text(한마디)
-//   이름을 누르면 얼굴 사진과 한마디가 뜬다. people을 비워 두면 팀 소개(TEAMS)의 학년 리더 명단이 이름만 나온다
+//   people: 리더 한 명씩. name(이름), nick(닉네임, 이름 아래 작게 나온다), photo(단체 사진에서 얼굴만 자른 사진), text(각오)
+//   이름을 누르면 얼굴 사진과 각오가 뜬다. people을 비워 두면 팀 소개(TEAMS)의 학년 리더 명단이 이름만 나온다
 // photos: 연습 사진 모음. photo(파일)와 caption(사진 밑 설명). 개수 자유
 // 학부모들이 사진마다 댓글을 달 수 있다. 사진 파일 이름을 나중에 바꾸면 그 사진의 댓글은 안 보이게 된다
 function emptyGrade() {
@@ -133,8 +133,8 @@ function emptyGrade() {
     story: '',
     cover: '',
     reps: [
-      { name: '', photo: '', text: '' },
-      { name: '', photo: '', text: '' },
+      { name: '', role: '', photo: '', text: '' },
+      { name: '', role: '', photo: '', text: '' },
     ],
     leaders: { photo: '', people: [] },
     photos: [
@@ -294,8 +294,8 @@ export const GRADES = {
 //   story: '7학년이 ...',
 //   cover: G(7, '대표.png'),
 //   reps: [
-//     { name: '홍길동', photo: G(7, '홍길동.png'), text: '...' },
-//     { name: '김철수', photo: '', text: '' },
+//     { name: '홍길동', role: '대표 기도', photo: G(7, '홍길동.png'), text: '각오...' },
+//     { name: '김철수', role: '', photo: '', text: '' },
 //   ],
 //   leaders: {
 //     photo: L(7, '단체.png'),
