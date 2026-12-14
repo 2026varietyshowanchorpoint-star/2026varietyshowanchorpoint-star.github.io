@@ -861,3 +861,10 @@ body.kiosk-page input { -webkit-user-select: text; user-select: text; }
 
 /* 주문 화면: 알림 소리를 아직 안 켰을 때 눈에 띄게 */
 .btn.sound-off { background: var(--pop-soft); border-color: var(--pop-dark); color: var(--pop-dark); font-weight: 800; }
+/* 주문 화면 맨 위: 알림 소리가 아직 꺼져 있을 때 크게 */
+.sound-banner { display: flex; flex-direction: column; gap: 4px; width: 100%; margin-top: 14px; padding: 14px 16px; border: 2px solid var(--pop-dark); border-radius: var(--r-sm); background: var(--pop-soft); color: #8d1d1f; font: inherit; text-align: left; cursor: pointer; animation: soundPulse 1.6s ease-in-out infinite; }
+.sound-banner b { font-size: 16px; }
+.sound-banner span { font-size: 13px; }
+.sound-banner.hidden { display: none; }
+@keyframes soundPulse { 50% { box-shadow: 0 0 0 4px #e6394622; } }
+@media (prefers-reduced-motion: reduce) { .sound-banner { animation: none; } }
