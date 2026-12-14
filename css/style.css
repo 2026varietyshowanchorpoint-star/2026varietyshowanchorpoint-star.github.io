@@ -858,3 +858,6 @@ body.kiosk-page input { -webkit-user-select: text; user-select: text; }
 .k-mini button { width: 34px; height: 34px; border-radius: 50%; border: 1.5px solid var(--line-strong); background: #fff; font-size: 18px; font-weight: 700; color: var(--blue); cursor: pointer; }
 .k-mini b { min-width: 18px; text-align: center; }
 .k-modal .opt-choice { padding: 15px 14px; font-size: 18px; }
+
+/* 주문 화면: 알림 소리를 아직 안 켰을 때 눈에 띄게 */
+.btn.sound-off { background: var(--pop-soft); border-color: var(--pop-dark); color: var(--pop-dark); font-weight: 800; }
