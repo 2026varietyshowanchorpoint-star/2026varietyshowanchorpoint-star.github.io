@@ -1,4 +1,4 @@
-import { SHOW, VERSE, GREETING, HISTORY_INTRO, HISTORY, TEAMS, GRADES } from './data.js?v=15';
+import { SHOW, VERSE, GREETING, HISTORY_INTRO, HISTORY, TEAMS, GRADES } from './data.js?v=16';
 import {
   COMMENTS_ON, watchPage, addComment,
   DAILY_ON, watchUser, signInSchool, signOutSchool, watchDaily, addDailyPost, deleteMyPost,

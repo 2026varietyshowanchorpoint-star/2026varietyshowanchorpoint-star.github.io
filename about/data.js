@@ -275,6 +275,7 @@ export const GRADES = {
   },
   12: {
     ...emptyGrade(),
+    noLeaders: true, // 12학년 페이지에는 학년 리더 칸을 안 보여 준다. 다시 보이게 하려면 이 줄을 지운다
     leaders: {
       photo: L(12, ''), // 학년 리더 단체 사진. 예) L(12, '단체.png')
       people: [],
