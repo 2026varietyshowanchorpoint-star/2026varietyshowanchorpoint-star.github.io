@@ -2,8 +2,62 @@
 // 페이지는 따로지만 기능 코드는 한 곳에서 고치도록 여기 모았다.
 import { SHOP } from './config.js';
 import { store, normCouponCode } from './store.js?v=3';
+
+/* ---------- 새 주문 알림 소리 (배달의민족) ----------
+   브라우저는 사람이 화면을 한 번도 안 누른 페이지에서 소리를 못 내게 막는다 (아이폰·아이패드는 더 엄격하다).
+   그래서 담당자가 화면을 처음 누를 때 소리 파일을 소리 없이 한 번 틀었다 멈춰서 허락을 받아 두고,
+   그 뒤에 새 주문이 오면 진짜로 튼다. 주문 화면 위에 "알림 소리 켜기" 버튼도 있다. */
+let orderAudio = null, audioCtx = null, soundReady = false;
+const soundWatchers = new Set();
+const getAudio = () => {
+  if (!orderAudio && SHOP.orderSound) { orderAudio = new Audio(SHOP.orderSound); orderAudio.preload = 'auto'; }
+  return orderAudio;
+};
+const setSoundReady = () => { if (!soundReady) { soundReady = true; soundWatchers.forEach(f => f()); } };
+function unlockSound() {   // 사람이 누르는 순간 안에서 불러야 한다
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+  } catch (e) { /* 무시 */ }
+  const a = getAudio();
+  if (!a) { setSoundReady(); return Promise.resolve(true); }
+  a.muted = true;
+  return Promise.resolve(a.play())
+    .then(() => { a.pause(); a.currentTime = 0; a.muted = false; setSoundReady(); return true; })
+    .catch(() => { a.muted = false; return false; });
+}
+let soundHooked = false;
+function hookSoundUnlock() {
+  if (soundHooked) return; soundHooked = true;
+  const once = () => { if (!soundReady) unlockSound(); };
+  ['pointerdown', 'touchend', 'keydown'].forEach(ev => document.addEventListener(ev, once, { capture: true, passive: true }));
+}
+function tone() {   // 소리 파일을 못 틀 때 짧은 '띵'
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.connect(g); g.connect(audioCtx.destination);
+    o.frequency.value = 880;
+    g.gain.setValueAtTime(0.2, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.5);
+    o.start(); o.stop(audioCtx.currentTime + 0.5);
+  } catch (e) { /* 무시 */ }
+}
+function beep() {
+  const a = getAudio();
+  if (a) {
+    try {
+      a.muted = false; a.currentTime = 0;
+      const p = a.play();
+      if (p && p.catch) p.catch(err => { console.warn('알림 소리가 막혔어요:', err && err.name); tone(); });
+      return;
+    } catch (e) { /* 아래 '띵'으로 */ }
+  }
+  tone();
+}
 import { MENU_IMAGES, menuImage } from './menu-images.js';
-import { $, $$, won, esc, forgotHelp, openModal, closeModal, timeText, badge, toast, errText, notify, beep, STATUS, PAYMENT, WALKUP_PAY, CATEGORY, DAYS, cleanRooms, roomLabel, ETA_STEPS, staffEta, autoEtaMinutes, etaText, clockText,
+import { $, $$, won, esc, forgotHelp, openModal, closeModal, timeText, badge, toast, errText, notify, STATUS, PAYMENT, WALKUP_PAY, CATEGORY, DAYS, cleanRooms, roomLabel, ETA_STEPS, staffEta, autoEtaMinutes, etaText, clockText,
   menuOptions, hasOptions, cartLine, itemLabel, optionPicker, MAX_OPTION_GROUPS, MAX_OPTION_CHOICES } from './ui.js?v=5';
 
 /* ---------- 로그인 화면 (펀드/개발자 공통) ---------- */
@@ -109,6 +163,8 @@ export function mountOrders(root, { dev = false, onNewCount, onOrders } = {}) {
     <div class="order-board" data-r="list"></div>`;
   const st = { orders: [], filter: 'active', query: '', seen: null, fresh: new Set() };
   const R = n => $(`[data-r=${n}]`, root);
+  hookSoundUnlock();
+  soundWatchers.add(() => renderOpen());
 
   // 담당자 취소: 이유를 꼭 받는다. 주문자 화면에 이유가 같이 뜬다. 쿠폰을 썼으면 돌려준다
   async function cancelWithReason(id) {
@@ -282,6 +338,7 @@ export function mountOrders(root, { dev = false, onNewCount, onOrders } = {}) {
     R('open').innerHTML = `<span>${open ? '학생 주문을 받는 중이에요' : '학생 주문이 막혀 있어요'}</span>
       <em class="open-eta">${etaHtml}</em>
       <div class="open-btns">
+        <button class="btn small ${soundReady ? '' : 'sound-off'}" data-sound>${soundReady ? '소리 테스트' : '알림 소리 켜기'}</button>
         <button class="btn small" data-eta-all>예상 시간 알리기</button>
         <button class="btn small" data-toggle-open>${open ? '주문 마감하기' : '주문 다시 받기'}</button>
       </div>`;
@@ -316,6 +373,12 @@ export function mountOrders(root, { dev = false, onNewCount, onOrders } = {}) {
         onSave: async (min, reason) => { await store.updateSettings({ eta: { minutes: min, reason, at: Date.now() } }); toast(`학생 화면 예상 시간을 ${min}분으로 바꿨어요.`); },
         onAuto: async () => { await store.updateSettings({ eta: null }); toast('예상 시간을 다시 자동으로 계산해요.'); },
       });
+      return;
+    }
+    if (e.target.closest('[data-sound]')) {
+      const ok = await unlockSound();
+      beep();
+      if (!ok) toast('이 브라우저가 소리를 막고 있어요. 휴대폰 무음 모드와 볼륨을 확인해 주세요.', 'error');
       return;
     }
     if (!e.target.closest('[data-toggle-open]')) return;
