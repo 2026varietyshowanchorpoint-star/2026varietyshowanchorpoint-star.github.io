@@ -344,3 +344,6 @@ body.no-scroll { overflow: hidden; }
 .rep-chip b { font-size: 1.15rem; }
 /* 로고·포스터가 아직 없을 때 첫 화면 위쪽 여백 */
 .hero-info.solo { padding-top: 64px; padding-bottom: 56px; }
+/* 왼쪽 위 메뉴줄 로고 그림 (data.js SHOW.headerLogo) */
+.logo.has-img { display: flex; align-items: center; }
+.logo.has-img img { height: clamp(28px, 4vw, 40px); width: auto; display: block; }

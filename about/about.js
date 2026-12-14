@@ -1,4 +1,4 @@
-import { SHOW, VERSE, GREETING, HISTORY_INTRO, HISTORY, TEAMS, GRADES } from './data.js?v=14';
+import { SHOW, VERSE, GREETING, HISTORY_INTRO, HISTORY, TEAMS, GRADES } from './data.js?v=15';
 import {
   COMMENTS_ON, watchPage, addComment,
   DAILY_ON, watchUser, signInSchool, signOutSchool, watchDaily, addDailyPost, deleteMyPost,
@@ -70,7 +70,9 @@ function header(current) {
   return `
   <header id="siteHeader">
     <nav>
-      <a class="logo" href="./">${esc(SHOW.title)}</a>
+      ${has(SHOW.headerLogo)
+        ? `<a class="logo has-img" href="./"><img src="../images/logo/${esc(SHOW.headerLogo)}" alt="${esc(SHOW.title)}"></a>`
+        : `<a class="logo" href="./">${esc(SHOW.title)}</a>`}
       <ul class="nav-links">${links}</ul>
     </nav>
   </header>
@@ -300,7 +302,7 @@ ${header(g)}
   <div class="leader-chips rep-chips">${reps}</div>
 </section>
 
-<section id="leaders">
+${d.noLeaders ? '' : `<section id="leaders">
   ${sectionTitle(`${g}학년 리더`)}
   <p class="section-hint">이름을 누르면 각오를 볼 수 있어요</p>
   <article class="group-card">
@@ -308,7 +310,7 @@ ${header(g)}
     <div class="group-title">${g}학년 리더</div>
   </article>
   ${chips ? `<div class="leader-chips">${chips}</div>` : ''}
-</section>
+</section>`}
 
 <section id="photos">
   ${sectionTitle('사진')}
