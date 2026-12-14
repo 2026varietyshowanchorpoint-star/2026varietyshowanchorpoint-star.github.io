@@ -5,7 +5,7 @@ import { store, DEMO, PREVIEW, setPage, isDeveloper, validEmail } from './store.
 import { $, esc, timeText, toast, errText, beep, notify, askNotify } from './ui.js?v=5';
 import {
   loginGate, deniedGate, mountOrders, mountMenu, mountSettings, mountAccounting, mountWalkup, renderStats, tabs, downloadCsv, download, today, setExportAllowed,
-} from './panels.js?v=9';
+} from './panels.js?v=10';
 
 setPage('dev');
 

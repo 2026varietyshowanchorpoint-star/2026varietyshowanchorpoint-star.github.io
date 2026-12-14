@@ -2,7 +2,7 @@
 // 들어올 수 있는 사람: role이 'fund'인 사용자, 개발자
 import { store, DEMO, PREVIEW, setPage, isDeveloper } from './store.js?v=3';
 import { $, esc, toast, askNotify } from './ui.js?v=5';
-import { loginGate, deniedGate, mountOrders, mountMenu, mountSettings, mountAccounting, mountWalkup, renderStats, tabs, setExportAllowed } from './panels.js?v=9';
+import { loginGate, deniedGate, mountOrders, mountMenu, mountSettings, mountAccounting, mountWalkup, renderStats, tabs, setExportAllowed } from './panels.js?v=10';
 
 setPage('fund');
 let mounted = [];

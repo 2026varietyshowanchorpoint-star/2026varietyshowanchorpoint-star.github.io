@@ -153,6 +153,10 @@ function openEtaModal({ title, intro, minutes = 15, reason = '', onSave, onAuto 
 // dev: true면 아무 상태로나 바꾸기, 주문 삭제가 추가된다
 export function mountOrders(root, { dev = false, onNewCount, onOrders } = {}) {
   root.innerHTML = `
+    <button class="sound-banner ${soundReady ? 'hidden' : ''}" type="button" data-r="soundBanner">
+      <b>새 주문 소리가 꺼져 있어요</b>
+      <span>여기를 한 번 누르면 새 주문이 올 때 배달의민족 소리가 나요. 화면을 새로고침하면 다시 눌러야 해요.</span>
+    </button>
     <div class="open-bar" data-r="open"></div>
     <div class="prep" data-r="prep"></div>
     <div class="toolbar">
@@ -164,7 +168,12 @@ export function mountOrders(root, { dev = false, onNewCount, onOrders } = {}) {
   const st = { orders: [], filter: 'active', query: '', seen: null, fresh: new Set() };
   const R = n => $(`[data-r=${n}]`, root);
   hookSoundUnlock();
-  soundWatchers.add(() => renderOpen());
+  soundWatchers.add(() => { renderOpen(); R('soundBanner').classList.add('hidden'); });
+  R('soundBanner').addEventListener('click', async () => {
+    const ok = await unlockSound();
+    beep();
+    if (!ok) toast('이 브라우저가 소리를 막고 있어요. 휴대폰 무음 모드와 볼륨을 확인해 주세요.', 'error');
+  });
 
   // 담당자 취소: 이유를 꼭 받는다. 주문자 화면에 이유가 같이 뜬다. 쿠폰을 썼으면 돌려준다
   async function cancelWithReason(id) {
