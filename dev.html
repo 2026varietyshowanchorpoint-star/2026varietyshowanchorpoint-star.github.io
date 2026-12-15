@@ -128,7 +128,26 @@
             </div>
           </form>
         </div>
-        <input type="search" id="cpnSearch" placeholder="이메일이나 시리얼 코드 검색 ('종이'를 적으면 종이 쿠폰만)">
+        <div class="card">
+          <h3>쿠폰 판매 (선입금)</h3>
+          <p class="muted">돈을 먼저 받고 쿠폰을 발행해요. 받은 돈은 회계 장부에 "쿠폰 판매"로 들어가요. 받는 사람 이메일을 적으면 그 사람 쿠폰함에 들어가고, 비우면 종이 쿠폰 코드로 만들어서 인쇄할 수 있어요.</p>
+          <form id="saleForm" class="form cpn-form">
+            <div class="cpn-grid">
+              <label>돈 낸 사람<input id="saleBuyer" maxlength="40" placeholder="예: 11B 김강현" required></label>
+              <label>받은 방법<select id="salePay"><option value="cash">현금</option><option value="transfer">계좌이체</option></select></label>
+            </div>
+            <label>쿠폰 받을 이메일 (비우면 종이 쿠폰)<textarea id="saleEmails" rows="1" placeholder="아이디@his.sc.kr"></textarea></label>
+            <div class="cpn-grid">
+              <label>쿠폰 한 장 금액 (원)<input type="number" id="saleAmount" min="100" max="100000" step="100" value="5000" required></label>
+              <label>한 장에 받은 돈 (원)<input type="number" id="salePrice" min="0" max="100000" step="100" placeholder="비우면 쿠폰 금액과 같아요"></label>
+              <label>장수<input type="number" id="saleCount" min="1" max="50" value="1" required></label>
+            </div>
+            <label>쿠폰 이름<input id="saleName" maxlength="40" placeholder="선불 쿠폰"></label>
+            <p class="muted" id="saleTotal"></p>
+            <button class="btn primary" type="submit">돈 받고 쿠폰 발행</button>
+          </form>
+        </div>
+        <input type="search" id="cpnSearch" placeholder="이메일, 시리얼 코드, 돈 낸 사람 검색 ('종이'는 종이 쿠폰, '판매'는 판 쿠폰만)">
         <div class="table-wrap"><table class="table">
           <thead><tr><th>받은 시간</th><th>주인</th><th>시리얼 코드</th><th>쿠폰</th><th>최소 주문</th><th>상태</th><th>쓴 주문</th><th></th></tr></thead>
           <tbody id="cpnRows"></tbody>
@@ -184,6 +203,6 @@
     </main>
   </div>
 
-  <script type="module" src="js/dev.js?v=12"></script>
+  <script type="module" src="js/dev.js?v=13"></script>
 </body>
 </html>
