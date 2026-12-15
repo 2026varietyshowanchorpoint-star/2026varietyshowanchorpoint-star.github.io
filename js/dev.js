@@ -1,11 +1,11 @@
 // 개발자 화면: 로그인 기록, 사용자 권한, 그리고 펀드 화면의 모든 기능 + 강제 권한
 // 들어올 수 있는 사람: config.js의 DEVELOPER_EMAILS에 있는 계정만
 import { DEVELOPER_EMAILS, firebaseConfig } from './config.js';
-import { store, DEMO, PREVIEW, setPage, isDeveloper, validEmail } from './store.js?v=3';
+import { store, DEMO, PREVIEW, setPage, isDeveloper, validEmail } from './store.js?v=4';
 import { $, esc, timeText, toast, errText, beep, notify, askNotify } from './ui.js?v=5';
 import {
   loginGate, deniedGate, mountOrders, mountMenu, mountSettings, mountAccounting, mountWalkup, renderStats, tabs, downloadCsv, download, today, setExportAllowed,
-} from './panels.js?v=10';
+} from './panels.js?v=11';
 
 setPage('dev');
 
@@ -100,7 +100,8 @@ function onCoupons(l) {
     store.addCouponCodes(missing).catch(err => toast('쿠폰 코드를 붙이지 못했어요: ' + errText(err), 'error')).finally(() => { fillingCodes = false; });
   }
 }
-const cpnOwner = c => (c.kind === 'paper' ? '<span class="badge badge-blue">종이 쿠폰</span>' : esc(c.email));
+const cpnOwner = c => (c.kind === 'paper' ? '<span class="badge badge-blue">종이 쿠폰</span>' : esc(c.email))
+  + (c.sold ? `<br><span class="badge badge-green">판매</span> <span class="muted">${esc(c.saleBuyer || '')} · ${c.salePayment === 'transfer' ? '계좌' : '현금'} ${esc(Number(c.salePrice || 0).toLocaleString())}원</span>` : '');
 
 function renderCoupons() {
   const list = st.coupons || [];
@@ -109,10 +110,12 @@ function renderCoupons() {
     <div class="stat"><span>나간 쿠폰</span><strong>${list.length}</strong></div>
     <div class="stat"><span>사용함</span><strong>${used}</strong></div>
     <div class="stat"><span>안 씀</span><strong>${list.length - used}</strong></div>
-    <div class="stat"><span>할인한 금액</span><strong>${list.filter(c => c.used).reduce((s, c) => s + (Number(c.amount) || 0), 0).toLocaleString()}원</strong></div>`;
+    <div class="stat"><span>할인한 금액</span><strong>${list.filter(c => c.used).reduce((s, c) => s + (Number(c.amount) || 0), 0).toLocaleString()}원</strong></div>
+    <div class="stat"><span>쿠폰 판매로 받은 돈</span><strong>${list.filter(c => c.sold).reduce((s, c) => s + (Number(c.salePrice) || 0), 0).toLocaleString()}원</strong></div>`;
   const q = $('#cpnSearch').value.trim().toLowerCase();
   const qc = q.replace(/[^a-z0-9]/g, '');
-  const rows = list.filter(c => !q || String(c.email || '').includes(q) || (qc && String(c.code || '').toLowerCase().replace(/-/g, '').includes(qc)) || (q.includes('종이') && c.kind === 'paper'));
+  const rows = list.filter(c => !q || String(c.email || '').includes(q) || (qc && String(c.code || '').toLowerCase().replace(/-/g, '').includes(qc)) || (q.includes('종이') && c.kind === 'paper')
+    || (q.includes('판매') && c.sold) || (c.sold && String(c.saleBuyer || '').toLowerCase().includes(q)));
   const orders = st.ordersPanel ? st.ordersPanel.orders || [] : [];
   $('#cpnRows').innerHTML = rows.length ? rows.map(c => {
     const o = orders.find(x => x.id === c.orderId);
@@ -163,6 +166,57 @@ $('#cpnForm').onsubmit = async ev => {
     toast(`쿠폰 ${n}장을 줬어요.${missing.length ? ` (${missing.length}명은 로그인 기록이 없어 뺐어요)` : ''}`, 'good');
   } catch (err) { toast(errText(err), 'error'); }
 };
+// 쿠폰 판매: 돈을 먼저 받고 쿠폰을 발행한다. 받은 돈은 회계 장부의 '쿠폰 판매'로 들어간다
+function saleNumbers() {
+  const amount = Math.round(Number($('#saleAmount').value));
+  const priceRaw = $('#salePrice').value.trim();
+  const price = priceRaw === '' ? amount : Math.round(Number(priceRaw));
+  const count = Math.round(Number($('#saleCount').value));
+  const emails = [...new Set($('#saleEmails').value.split(/[\s,;]+/).map(e => e.trim().toLowerCase()).filter(Boolean))];
+  return { amount, price, count, emails, people: Math.max(1, emails.length) };
+}
+function syncSaleTotal() {
+  const { price, count, people } = saleNumbers();
+  const n = (count > 0 ? count : 0) * people;
+  $('#saleTotal').textContent = n && price >= 0 ? `쿠폰 ${n}장, 받을 돈 합계 ${(price * n).toLocaleString()}원` : '';
+}
+['saleAmount', 'salePrice', 'saleCount', 'saleEmails'].forEach(id => $('#' + id).addEventListener('input', syncSaleTotal));
+syncSaleTotal();
+$('#saleForm').onsubmit = async ev => {
+  ev.preventDefault();
+  const { amount, price, count, emails } = saleNumbers();
+  const buyer = $('#saleBuyer').value.trim();
+  const payment = $('#salePay').value;
+  const name = $('#saleName').value.trim() || '선불 쿠폰';
+  if (!buyer) return toast('돈 낸 사람을 적어 주세요.', 'error');
+  if (!(amount >= 100 && amount <= 100000)) return toast('쿠폰 금액은 100원에서 100,000원 사이로 적어 주세요.', 'error');
+  if (!(price >= 0 && price <= 100000)) return toast('받은 돈은 0원에서 100,000원 사이로 적어 주세요.', 'error');
+  if (!(count >= 1 && count <= 50)) return toast('장수는 1~50장으로 적어 주세요.', 'error');
+  let owners = [{ email: '', uid: '' }], kind = 'paper';
+  if (emails.length) {
+    const bad = emails.filter(e => !validEmail(e));
+    if (bad.length) return toast(`이메일 형식이 맞지 않아요: ${bad.join(', ')}`, 'error');
+    const byEmail = Object.fromEntries((st.users || []).map(u => [String(u.email || '').toLowerCase(), u]));
+    const missing = emails.filter(e => !byEmail[e]);
+    if (missing.length) return toast(`로그인한 적 없는 계정이라 쿠폰함에 넣을 수 없어요: ${missing.join(', ')}. 이메일을 비우면 종이 쿠폰으로 만들 수 있어요.`, 'error');
+    owners = emails.map(e => ({ email: e, uid: byEmail[e].uid || byEmail[e].id }));
+    kind = 'gift';
+  }
+  const n = owners.length * count;
+  const lines = [
+    `${buyer}에게 ${payment === 'transfer' ? '계좌이체' : '현금'}로 ${(price * n).toLocaleString()}원을 받았나요?`,
+    `"${name}" ${amount.toLocaleString()}원 쿠폰 ${n}장을 ${kind === 'paper' ? '종이 쿠폰으로' : emails.join(', ') + ' 쿠폰함에'} 발행해요.`,
+    '받은 돈은 회계 장부에 쿠폰 판매로 들어가요.',
+  ];
+  if (!confirm(lines.join('\n'))) return;
+  try {
+    const made = await store.issueCoupons(owners, { name, amount, minTotal: 0, count, kind, sale: { price, payment, buyer } });
+    ['saleBuyer', 'saleEmails', 'salePrice'].forEach(id => { $('#' + id).value = ''; });
+    syncSaleTotal();
+    toast(`${buyer}: 쿠폰 ${made.length}장을 발행했어요. 장부에 ${(price * made.length).toLocaleString()}원을 넣었어요.`, 'good');
+    if (kind === 'paper' && confirm('방금 만든 종이 쿠폰을 인쇄할까요?')) printCoupons(made);
+  } catch (err) { toast(errText(err), 'error'); }
+};
 $('#cpnRows').addEventListener('click', async e => {
   const t = e.target.closest('[data-cpn-toggle]');
   const d = e.target.closest('[data-cpn-del]');
@@ -173,7 +227,8 @@ $('#cpnRows').addEventListener('click', async e => {
       await store.setCouponUsed(t.dataset.cpnToggle, toUsed); toast('바꿨어요.');
     } else if (d) {
       const c = st.coupons.find(x => x.id === d.dataset.cpnDel);
-      if (!confirm(c && c.kind === 'paper' ? `종이 쿠폰 ${c.code}를 지울까요? 지우면 그 코드는 현장에서 못 써요.` : '이 쿠폰을 지울까요? 지우면 그 이메일로 다시 받을 수 있게 돼요.')) return;
+      const soldNote = c && c.sold ? `\n판매한 쿠폰이라 지우면 회계 장부에서도 ${Number(c.salePrice || 0).toLocaleString()}원이 빠져요. 환불해 줄 때만 지우세요.` : '';
+      if (!confirm((c && c.kind === 'paper' ? `종이 쿠폰 ${c.code}를 지울까요? 지우면 그 코드는 현장에서 못 써요.` : '이 쿠폰을 지울까요? 지우면 그 이메일로 다시 받을 수 있게 돼요.') + soldNote)) return;
       await store.deleteCoupon(d.dataset.cpnDel); toast('지웠어요.');
     }
   } catch (err) { toast(errText(err), 'error'); }

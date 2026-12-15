@@ -5,10 +5,10 @@
 // 맨 위 제목을 3초 꾹 누르면 로그아웃할 수 있다 (손님이 실수로 나가지 않게).
 import { SHOP } from './config.js';
 import { menuImage } from './menu-images.js';
-import { store, DEMO, PREVIEW, setPage, isDeveloper, normCouponCode, priceOrder } from './store.js?v=3';
+import { store, DEMO, PREVIEW, setPage, isDeveloper, normCouponCode, priceOrder } from './store.js?v=4';
 import { $, $$, esc, won, toast, errText, openModal, closeModal, CATEGORY, etaFor, etaText, clockText, bankQr,
   hasOptions, cartLine, itemLabel, optionPicker } from './ui.js?v=5';
-import { loginGate, deniedGate } from './panels.js?v=10';
+import { loginGate, deniedGate } from './panels.js?v=11';
 
 setPage('kiosk');
 

@@ -1,7 +1,7 @@
 // 펀드 페이지와 개발자 페이지가 같이 쓰는 화면 조각 (주문판, 메뉴 관리, 매출, 운영 설정)
 // 페이지는 따로지만 기능 코드는 한 곳에서 고치도록 여기 모았다.
 import { SHOP } from './config.js';
-import { store, normCouponCode } from './store.js?v=3';
+import { store, normCouponCode } from './store.js?v=4';
 
 /* ---------- 새 주문 알림 소리 (배달의민족) ----------
    브라우저는 사람이 화면을 한 번도 안 누른 페이지에서 소리를 못 내게 막는다 (아이폰·아이패드는 더 엄격하다).
@@ -1047,6 +1047,8 @@ export function setExportAllowed(v) { exportAllowed = !!v; }
 /* ---------- 회계 정리 ---------- */
 
 // 결제방법별로 묶은 장부. 한 줄 = 주문 하나 (반 이름, 주문 내용, 수량, 총 가격, 결제방법).
+// 선입금 받고 판 쿠폰도 한 줄씩 들어간다 (한 번에 판 묶음 = 한 줄). 그 쿠폰으로 주문하면 주문 금액이
+// 이미 할인돼 있어서, 쿠폰 판매로 받은 돈과 겹쳐 세지 않는다.
 export function mountAccounting(root) {
   root.innerHTML = `
     <div class="toolbar row-wrap">
@@ -1055,34 +1057,60 @@ export function mountAccounting(root) {
       ${exportAllowed ? '<button class="btn small" data-r="csv">회계 CSV 받기</button>' : ''}
     </div>
     <div data-r="body"></div>`;
-  const st = { orders: [], pay: 'all', withCancel: false };
+  const st = { orders: [], sales: [], pay: 'all', withCancel: false };
   const R = n => $(`[data-r=${n}]`, root);
   const itemsText = o => (o.items || []).map(i => `${itemLabel(i)} ×${i.qty}`).join(', ');
   const qtyOf = o => (o.items || []).reduce((s, i) => s + (Number(i.qty) || 0), 0);
 
+  // 장부 한 줄로 맞춘다: 주문이든 쿠폰 판매든 같은 모양
+  const orderRow = o => ({
+    key: o.id, at: o.createdAt || 0, cancelled: o.status === 'cancelled', payment: o.payment,
+    no: `#${esc(o.number)}${o.source === 'walkup' ? ' <span class="tag-mini">현장</span>' : o.source === 'kiosk' ? ' <span class="tag-mini">키오스크</span>' : ''}`,
+    noText: o.number, who: o.student, what: itemsText(o), qty: qtyOf(o), total: Number(o.total) || 0, o,
+  });
+  function saleRows() {
+    const by = {};
+    st.sales.forEach(c => {
+      const k = c.saleId || c.id;
+      const g = by[k] || (by[k] = { list: [], c });
+      g.list.push(c);
+    });
+    return Object.entries(by).map(([k, { list, c }]) => {
+      const kinds = [...new Set(list.map(x => `${x.name || '쿠폰'} ${Number(x.amount || 0).toLocaleString()}원`))].join(', ');
+      return {
+        key: k, at: c.soldAt || c.createdAt || 0, cancelled: false, payment: c.salePayment === 'transfer' ? 'transfer' : 'cash',
+        no: '<span class="tag-mini">쿠폰 판매</span>', noText: '쿠폰 판매', who: c.saleBuyer || '',
+        what: `${kinds} 쿠폰 ×${list.length}${c.kind === 'paper' ? ' (종이)' : c.email ? ` (${c.email})` : ''}`,
+        qty: list.length, total: list.reduce((s, x) => s + (Number(x.salePrice) || 0), 0), sale: true,
+      };
+    });
+  }
+
   function visible() {
-    let list = st.orders.filter(o => st.withCancel || o.status !== 'cancelled');
-    if (st.pay !== 'all') list = list.filter(o => o.payment === st.pay);
-    return [...list].reverse(); // 들어온 순서대로
+    let list = [...st.orders.filter(o => st.withCancel || o.status !== 'cancelled').map(orderRow), ...saleRows()];
+    if (st.pay !== 'all') list = list.filter(r => r.payment === st.pay);
+    return list.sort((a, b) => a.at - b.at); // 들어온 순서대로
   }
 
   function groupTable(title, rows) {
     if (!rows.length) return '';
-    const total = rows.reduce((s, o) => s + (Number(o.total) || 0), 0);
-    const qty = rows.reduce((s, o) => s + qtyOf(o), 0);
+    const live = rows.filter(r => !r.cancelled);
+    const total = live.reduce((s, r) => s + r.total, 0);
+    const qty = live.reduce((s, r) => s + r.qty, 0);
+    const saleSum = live.filter(r => r.sale).reduce((s, r) => s + r.total, 0);
     return `
     <div class="card acc-group">
-      <h3>${esc(title)} · ${rows.length}건 · ${won(total)}</h3>
+      <h3>${esc(title)} · ${rows.length}건 · ${won(total)}${saleSum ? ` <span class="muted">(쿠폰 판매 ${won(saleSum)} 포함)</span>` : ''}</h3>
       <div class="table-wrap"><table class="table acc-table">
         <thead><tr><th>번호</th><th>반 이름</th><th>주문 내용</th><th>수량</th><th>총 가격</th><th>결제방법</th></tr></thead>
         <tbody>
-          ${rows.map(o => `<tr class="${o.status === 'cancelled' ? 'cancelled-row' : ''}">
-            <td>#${esc(o.number)}${o.source === 'walkup' ? ' <span class="tag-mini">현장</span>' : o.source === 'kiosk' ? ' <span class="tag-mini">키오스크</span>' : ''}</td>
-            <td>${esc(o.student)}</td>
-            <td>${esc(itemsText(o))}</td>
-            <td>${qtyOf(o)}</td>
-            <td>${won(o.total)}${o.status === 'cancelled' ? ' (취소)' : ''}</td>
-            <td>${esc(PAYMENT[o.payment] || o.payment)}</td>
+          ${rows.map(r => `<tr class="${r.cancelled ? 'cancelled-row' : ''}">
+            <td>${r.no}</td>
+            <td>${esc(r.who)}</td>
+            <td>${esc(r.what)}</td>
+            <td>${r.qty}</td>
+            <td>${won(r.total)}${r.cancelled ? ' (취소)' : ''}</td>
+            <td>${esc(PAYMENT[r.payment] || r.payment)}</td>
           </tr>`).join('')}
         </tbody>
         <tfoot><tr><td colspan="3">소계</td><td>${qty}</td><td>${won(total)}</td><td></td></tr></tfoot>
@@ -1093,20 +1121,24 @@ export function mountAccounting(root) {
   const PAY_KEYS = ['cash', 'transfer', 'credit']; // 회계에서 묶는 결제방법 순서
 
   function render() {
+    const all = visible();
+    const every = [...st.orders.filter(o => st.withCancel || o.status !== 'cancelled').map(orderRow), ...saleRows()];
     R('pay').innerHTML = [['all', '전체'], ...PAY_KEYS.map(k => [k, PAYMENT[k]])].map(([k, label]) => {
-      const n = st.orders.filter(o => (st.withCancel || o.status !== 'cancelled') && (k === 'all' || o.payment === k)).length;
+      const n = every.filter(r => k === 'all' || r.payment === k).length;
       return `<button class="chip ${st.pay === k ? 'on' : ''}" data-f="${k}">${label} ${n}</button>`;
     }).join('');
 
-    const list = visible();
-    const valid = list.filter(o => o.status !== 'cancelled');
-    const grand = valid.reduce((s, o) => s + (Number(o.total) || 0), 0);
+    const list = all;
+    const valid = list.filter(r => !r.cancelled);
+    const grand = valid.reduce((s, r) => s + r.total, 0);
+    const sold = valid.filter(r => r.sale);
+    const soldSum = sold.reduce((s, r) => s + r.total, 0);
     // 외상(받을 돈)은 따로도 보여준다
-    const credit = valid.filter(o => o.payment === 'credit' && !o.paid).reduce((s, o) => s + (Number(o.total) || 0), 0);
-    let html = `<div class="acc-grand">합계 (취소 제외) <strong>${won(grand)}</strong> · ${valid.length}건${credit ? ` · 외상 받을 돈 <strong class="credit-amt">${won(credit)}</strong>` : ''}</div>`;
+    const credit = valid.filter(r => r.o && r.payment === 'credit' && !r.o.paid).reduce((s, r) => s + r.total, 0);
+    let html = `<div class="acc-grand">합계 (취소 제외) <strong>${won(grand)}</strong> · ${valid.length}건${soldSum ? ` · 그중 쿠폰 판매 <strong>${won(soldSum)}</strong> (${sold.length}건)` : ''}${credit ? ` · 외상 받을 돈 <strong class="credit-amt">${won(credit)}</strong>` : ''}</div>`;
     if (st.pay === 'all') {
       // 결제방법으로 정리해서 보여준다
-      PAY_KEYS.forEach(k => { html += groupTable(PAYMENT[k], list.filter(o => o.payment === k)); });
+      PAY_KEYS.forEach(k => { html += groupTable(PAYMENT[k], list.filter(r => r.payment === k)); });
     } else {
       html += groupTable(PAYMENT[st.pay] || st.pay, list);
     }
@@ -1118,10 +1150,15 @@ export function mountAccounting(root) {
   R('cancel').addEventListener('change', e => { st.withCancel = e.target.checked; render(); });
   if (exportAllowed) R('csv').onclick = () => downloadCsv(`회계정리_${today()}.csv`,
     ['번호', '반 이름', '주문 내용', '수량', '총 가격', '결제방법', '요일', '현장', '상태'],
-    visible().map(o => [o.number, o.student, itemsText(o), qtyOf(o), o.total, PAYMENT[o.payment] || o.payment, o.day || '', o.source === 'walkup' ? 'O' : o.source === 'kiosk' ? '키오스크' : '', STATUS[o.status]?.label || o.status]));
+    visible().map(r => r.o
+      ? [r.o.number, r.o.student, r.what, r.qty, r.o.total, PAYMENT[r.o.payment] || r.o.payment, r.o.day || '', r.o.source === 'walkup' ? 'O' : r.o.source === 'kiosk' ? '키오스크' : '', STATUS[r.o.status]?.label || r.o.status]
+      : ['쿠폰 판매', r.who, r.what, r.qty, r.total, PAYMENT[r.payment] || r.payment, '', '', '선입금']));
 
-  const unsub = store.watchAllOrders(list => { st.orders = list; render(); });
-  return { unsub };
+  const unsubOrders = store.watchAllOrders(list => { st.orders = list; render(); });
+  const unsubSales = store.watchSoldCoupons
+    ? store.watchSoldCoupons(list => { st.sales = list; render(); }, e => console.error('쿠폰 판매를 못 불러왔어요', e))
+    : () => {};
+  return { unsub: () => { unsubOrders(); unsubSales(); } };
 }
 
 /* ---------- 도구 ---------- */
